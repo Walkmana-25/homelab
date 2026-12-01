@@ -47,7 +47,7 @@ into the `monitoring` namespace.
 | --- | --- | --- |
 | Metrics storage | VictoriaMetrics `vmsingle`, 180-day retention, 40Gi NFS PVC | `argocd/k3s/apps/infrastructure/victoria-metrics/application.yaml` |
 | Metrics collection | `vmagent`, 60-second scrape interval, Technitium HTTP SD for VMs | same file, plus `technitium-sd/` |
-| Visualization | Grafana chart 10.5.15, 1Gi `ssd` PVC, Cloudflare Tunnel ingress | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
+| Visualization | Grafana chart 10.5.15, SQLite in WAL mode with query retries, 1Gi `ssd` PVC, Cloudflare Tunnel ingress | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
 | Datasources | Cluster-local `vmsingle` and `loki` Services | same file |
 | Alerting | Grafana alerting, Discord contact point, provisioned from ConfigMaps | same file and `grafana/alert-rules/` |
 | Log storage | Loki monolithic, filesystem store, 6-month retention, 64Gi NFS PVC | `argocd/k3s/apps/infrastructure/loki/application.yaml` |
@@ -1024,7 +1024,7 @@ logs; it only cleans up versions that Loki has already deleted.
 | --- | --- | --- | --- |
 | VictoriaMetrics | OCI block volume daily backup; optional `vmbackup` to a separate B2 bucket | 7-14 days | `vmrestore` or volume restore |
 | Loki chunks/indexes | B2 versioning plus lifecycle; optional bucket replication | Lifecycle | Re-point Loki at the bucket |
-| Grafana DB | Daily copy to B2 or a separate backup bucket | 30 days | Restore `grafana.db` |
+| Grafana DB | Daily consistent copy to B2 or a separate backup bucket; stop Grafana first or include `grafana.db`, `grafana.db-wal`, and `grafana.db-shm` | 30 days | Restore `grafana.db*` |
 | Dashboards/alerts | Git | Git history | Re-provision |
 
 Keep backups in a separate B2 bucket or prefix with a different lifecycle policy.

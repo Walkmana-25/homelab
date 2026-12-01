@@ -27,6 +27,11 @@ spec:
         admin:
           existingSecret: grafana-admin-secret
         grafana.ini:
+          database:
+            type: sqlite3
+            wal: true
+            query_retries: 3
+            transaction_retries: 5
           server:
             root_url: https://grafana-k8s.lapis-dev.work
         datasources:

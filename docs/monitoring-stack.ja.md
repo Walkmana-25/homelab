@@ -38,7 +38,7 @@ English version: [monitoring-stack.md](monitoring-stack.md)
 | --- | --- | --- |
 | メトリクス保存 | VictoriaMetrics `vmsingle`、180日保持、40Gi NFS PVC | `argocd/k3s/apps/infrastructure/victoria-metrics/application.yaml` |
 | メトリクス収集 | `vmagent`、60秒スクレイプ、VM は Technitium HTTP SD | 同上、`technitium-sd/` |
-| 可視化 | Grafana chart 10.5.15、1Gi `ssd` PVC、Cloudflare Tunnel | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
+| 可視化 | Grafana chart 10.5.15、SQLite WAL モードとクエリリトライ、1Gi `ssd` PVC、Cloudflare Tunnel | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
 | データソース | クラスタ内の `vmsingle` / `loki` Service | 同上 |
 | アラート | Grafana アラート、Discord コンタクトポイント、ConfigMap から provisioning | 同上、`grafana/alert-rules/` |
 | ログ保存 | Loki モノリシック、filesystem、6ヶ月保持、64Gi NFS PVC | `argocd/k3s/apps/infrastructure/loki/application.yaml` |
@@ -893,7 +893,7 @@ Lifecycle ルールが無効のままだと、この計画は上限を持ちま�
 | --- | --- | --- | --- |
 | VictoriaMetrics | OCI ブロックボリューム日次バックアップ。別 B2 バケットへの `vmbackup` は任意 | 7〜14日 | `vmrestore` またはボリュームリストア |
 | Loki チャンク/インデックス | B2 バージョニング＋Lifecycle。任意でバケットレプリケーション | Lifecycle | Loki をバケットへ再接続 |
-| Grafana DB | 日次コピーを B2 または別バックアップバケットへ | 30日 | `grafana.db` をリストア |
+| Grafana DB | 整合性のある日次コピーを B2 または別バックアップバケットへ。Grafana を停止して取得するか、`grafana.db`・`grafana.db-wal`・`grafana.db-shm` を含める | 30日 | `grafana.db*` をリストア |
 | ダッシュボード/アラート | Git | Git 履歴 | 再 provisioning |
 
 バックアップは別 B2 バケットまたは別プレフィックスに置き、別の Lifecycle ポリシーを適用します。Loki の Lifecycle ルールでバックアップオブジェクトを削除しないでください。
