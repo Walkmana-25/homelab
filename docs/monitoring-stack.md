@@ -47,7 +47,7 @@ into the `monitoring` namespace.
 | --- | --- | --- |
 | Metrics storage | VictoriaMetrics `vmsingle`, 180-day retention, 40Gi NFS PVC | `argocd/k3s/apps/infrastructure/victoria-metrics/application.yaml` |
 | Metrics collection | `vmagent`, 60-second scrape interval, Technitium HTTP SD for VMs | same file, plus `technitium-sd/` |
-| Visualization | Grafana chart 10.5.15, SQLite in WAL mode with query retries, 1Gi `ssd` PVC, Cloudflare Tunnel ingress | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
+| Visualization | Grafana chart 11.3.4 (Grafana 12.4.1) from the `grafana-community` Helm repository, SQLite in WAL mode with query retries, 1Gi `ssd` PVC, Cloudflare Tunnel ingress | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
 | Datasources | Cluster-local `vmsingle` and `loki` Services | same file |
 | Alerting | Grafana alerting, Discord contact point, provisioned from ConfigMaps | same file and `grafana/alert-rules/` |
 | Log storage | Loki monolithic, filesystem store, 6-month retention, 64Gi NFS PVC | `argocd/k3s/apps/infrastructure/loki/application.yaml` |
