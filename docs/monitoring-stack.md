@@ -664,9 +664,16 @@ contactPoints:
         type: discord
         settings:
           url: $__env{DISCORD_WEBHOOK_URL}
+          title: |
+            [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}
           message: |
             {{ template "default.message" . }}
 ```
+
+The explicit Discord title is intentional. With `group_by: ['...']`, the
+default title concatenates all alert label values and can exceed Discord's
+256-character embed title limit, causing Discord to reject the notification
+with HTTP 400.
 
 Notification policy:
 

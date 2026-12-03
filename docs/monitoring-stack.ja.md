@@ -591,9 +591,13 @@ contactPoints:
         type: discord
         settings:
           url: $__env{DISCORD_WEBHOOK_URL}
+          title: |
+            [{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}
           message: |
             {{ template "default.message" . }}
 ```
+
+Discord の title を明示しているのは意図的です。`group_by: ['...']` では既定の title が全アラートラベル値を連結し、Discord の embed title の 256 文字制限を超えることがあります。その場合 Discord は HTTP 400 で通知を拒否します。
 
 通知ポリシー:
 

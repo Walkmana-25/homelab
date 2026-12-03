@@ -118,6 +118,8 @@ spec:
                     type: discord
                     settings:
                       url: $DISCORD_WEBHOOK_URL
+                      title: |
+                        {{`[{{ .Status | toUpper }}{{ if eq .Status "firing" }}:{{ .Alerts.Firing | len }}{{ end }}] {{ .CommonLabels.alertname }}`}}
                       message: |
                         {{`{{ template "default.message" . }}`}}
           policies.yaml:
