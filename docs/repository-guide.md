@@ -121,6 +121,7 @@ See [`linstor-update.md`](linstor-update.md) for compatibility checks, update co
 
 - The `k3s-io/k3s-ansible` collection is pinned to a Git SHA in `ansible/requirements.yml`.
 - Renovate updates Argo CD targets, GitHub Actions, selected Helm versions, and selected images on Mondays before 09:00 JST.
+- Firecrawl images under `k8s/apps/firecrawl/` are pinned by digest so container restarts cannot silently pull a different image. Renovate tracks their `latest` tags and opens digest update PRs.
 - Piraeus Operator automation is intentionally disabled; update it manually after checking LINSTOR compatibility.
 
 ## Secrets and Configuration

@@ -17,8 +17,8 @@ spec:
     spec:
       containers:
         - name: nuq-postgres
-          image: ghcr.io/firecrawl/nuq-postgres:latest
-          imagePullPolicy: Always
+          image: ghcr.io/firecrawl/nuq-postgres:latest@sha256:d719b36160eac2fcbe16dc7e7360ddb9c82c40ea5da183d07bf4a755c6a0b2ae
+          imagePullPolicy: IfNotPresent
           env:
             - name: POSTGRES_USER
               value: "postgres"

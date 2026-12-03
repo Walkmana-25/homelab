@@ -28,8 +28,8 @@ spec:
     spec:
       containers:
         - name: playwright-service
-          image: ghcr.io/firecrawl/playwright-service:latest
-          imagePullPolicy: Always
+          image: ghcr.io/firecrawl/playwright-service:latest@sha256:227ce3d8059173925a5a0697c63a1e947662cca934a609151651f578774edd5d
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000
           envFrom:

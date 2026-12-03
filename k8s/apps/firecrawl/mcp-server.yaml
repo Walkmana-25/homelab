@@ -18,7 +18,8 @@ spec:
     spec:
       containers:
         - name: firecrawl-mcp
-          image: ghcr.io/firecrawl/firecrawl-mcp-server:latest
+          image: ghcr.io/firecrawl/firecrawl-mcp-server:latest@sha256:fbf19cdfd582e5db2a7255910b972550964d3e7f7a11ebc2718c4de9d97ffc0e
+          imagePullPolicy: IfNotPresent
           env:
             - name: FIRECRAWL_API_URL
               value: "http://api.firecrawl.svc.cluster.local:3002"
