@@ -16,7 +16,7 @@ spec:
   source:
     repoURL: https://grafana-community.github.io/helm-charts
     chart: grafana
-    targetRevision: 11.3.4
+    targetRevision: 14.7.1
     helm:
       values: |
         deploymentStrategy:
