@@ -27,7 +27,7 @@ The two Argo CD umbrella Applications are:
 - `argocd/k3s/application-infrastructure.yaml` → `argocd/k3s/apps/infrastructure/`
 - `argocd/k3s/application-application.yaml` → `argocd/k3s/apps/application/`
 
-Infrastructure includes cert-manager, MetalLB, Longhorn, Piraeus/LINSTOR, sealed-secrets, Reflector, Fluent Bit, Loki, Grafana, VictoriaMetrics, Harbor, and supporting controllers. Application overlays include services such as LibreChat, LiteLLM, SearXNG, Firecrawl, Headroom, MCP proxy, and Dawarich.
+Infrastructure includes cert-manager, MetalLB, Longhorn, Piraeus/LINSTOR, sealed-secrets, Reflector, Fluent Bit, Loki, Grafana, VictoriaMetrics, Harbor, and supporting controllers. Application overlays include services such as LibreChat, LiteLLM, SearXNG, Firecrawl, Headroom, MCP proxy, MeTube, and Dawarich.
 
 ## Development and Validation
 
@@ -110,6 +110,16 @@ The plugin reads the Prometheus-compatible HTTP API of VictoriaMetrics `vmsingle
 - Plugin settings are stored per browser in `localStorage`, not in the cluster. Each user enables it once: **Settings → Plugins → Prometheus → Enable Metrics** on, **Auto detect** on (or set the address to `monitoring/vmsingle-victoria-metrics-k8s-stack:8428` with auto-detect off, subpath empty). Pod, Deployment, and PVC detail pages then show charts.
 - The plugin's **Test Connection** button can report an error against VictoriaMetrics; this is cosmetic and charts still render.
 - Removing the browser profile resets the setting; the cluster-side Service is the only GitOps-managed part.
+
+### MeTube Live-Stream Recording
+
+MeTube is exposed at `https://metube.lapis-dev.work` through the Cloudflare Tunnel ingress. MeTube has no built-in authentication, so the hostname must remain protected by Cloudflare Access.
+
+The deployment uses one replica with a `Recreate` strategy because the download queue, scheduled-live monitor, and state files are managed inside the MeTube process. Downloads persist in the `metube-downloads` NFS PVC mounted at `/downloads`; queue and scheduled-download state persists below `/downloads/.metube`. The nominal PVC size is 100Gi, but nfs-subdir-external-provisioner does not enforce that value as a hard quota.
+
+`live_from_start` is enabled globally so live streams are recorded from their beginning when the extractor supports it. To reserve a live stream, add the upcoming stream URL with auto-start enabled. When yt-dlp reports the item as `is_upcoming`, MeTube stores it as `scheduled`, shows it as waiting for the stream, probes it no more often than once per minute, and starts recording after it becomes available. Scheduled entries are restored after a pod restart. This is upcoming-stream reservation, not a general wall-clock scheduler for arbitrary URLs.
+
+`wait_for_video` is intentionally not set globally. MeTube passes yt-dlp options into the initial extraction as well as the eventual download; setting it globally can block that extraction until the broadcast starts, preventing the reservation from entering the persistent queue and losing it if the pod restarts. Per-download yt-dlp option overrides remain enabled in the UI for exceptional cases, but they have the same extraction-time effect when used on an upcoming stream.
 
 ## Storage
 

@@ -10,6 +10,7 @@ resources:
   - headroom
   - litellm
   - mcp-proxy
+  - metube
   - searxng-mcp
   - searxng
   - searxng-image-updater
