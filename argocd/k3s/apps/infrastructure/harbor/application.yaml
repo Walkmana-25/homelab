@@ -16,7 +16,7 @@ spec:
   source:
     repoURL: https://helm.goharbor.io
     chart: harbor
-    targetRevision: 1.19.4
+    targetRevision: 1.19.5
     helm:
       values: |
         expose:
