@@ -27,6 +27,8 @@ spec:
               value: "ephemeral"
             - name: HTTP_STREAMABLE_SERVER
               value: "true"
+            - name: FIRECRAWL_MCP_ALLOWED_HOSTS
+              value: "firecrawl-mcp.firecrawl.svc.cluster.local,firecrawl-mcp.firecrawl.svc,firecrawl-mcp.firecrawl,firecrawl-mcp"
             - name: PORT
               value: "3000"
           ports:

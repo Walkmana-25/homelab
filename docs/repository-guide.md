@@ -132,6 +132,7 @@ See [`linstor-update.md`](linstor-update.md) for compatibility checks, update co
 - The `k3s-io/k3s-ansible` collection is pinned to a Git SHA in `ansible/requirements.yml`.
 - Renovate updates Argo CD targets, GitHub Actions, selected Helm versions, and selected images on Mondays before 09:00 JST.
 - Firecrawl images under `k8s/apps/firecrawl/` are pinned by digest so container restarts cannot silently pull a different image. Renovate tracks their `latest` tags and opens digest update PRs.
+- Upstream Firecrawl changes can break deploy-time assumptions: the API health endpoints moved from `/v0/health/*` to `/health/*`, and the MCP server now rejects non-localhost `Host` headers unless they are listed in `FIRECRAWL_MCP_ALLOWED_HOSTS`. After digest updates, verify probes still return 200 and that in-cluster MCP clients are not getting 403s.
 - Piraeus Operator automation is intentionally disabled; update it manually after checking LINSTOR compatibility.
 
 ## Secrets and Configuration
