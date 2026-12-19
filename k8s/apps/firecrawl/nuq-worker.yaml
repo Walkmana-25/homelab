@@ -18,7 +18,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: nuq-worker
-          image: ghcr.io/firecrawl/firecrawl:latest@sha256:e133cb06ea77bcd36f1457e5e88f26599e5e7df243ec15e8086d509d41951e46
+          image: ghcr.io/firecrawl/firecrawl:latest@sha256:81a47540db544882c279c23730a9d8d786fb08b6cdc6cc0563463dbe790f056b
           imagePullPolicy: IfNotPresent
           command: ["node"]
           args: ["--max-old-space-size=3072", "dist/src/services/worker/nuq-worker.js"]
