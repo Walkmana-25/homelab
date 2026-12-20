@@ -50,6 +50,12 @@ Before the operator can join the tailnet:
 
    `--controller-name sealed-secrets-controller` is required because the chart sets `fullnameOverride: sealed-secrets-controller` (`argocd/k3s/apps/infrastructure/sealed-secrets/application.yaml`).
 
+## Exposed services
+
+| Service | Tailnet address | Manifest |
+| --- | --- | --- |
+| LiteLLM | `https://litellm.<tailnet>.ts.net` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
+
 ## Exposing a workload to the tailnet
 
 The operator creates ingress proxies that forward tailnet traffic to Kubernetes `Services`. Pick the layer that matches the workload:
