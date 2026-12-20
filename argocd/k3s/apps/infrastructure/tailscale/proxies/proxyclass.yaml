@@ -1,0 +1,23 @@
+---
+# Default ProxyClass applied to operator-managed proxies that do not name a
+# class explicitly (proxyConfig.defaultProxyClass in application.yaml, or
+# ProxyGroup.spec.proxyClass). Cluster-scoped.
+#
+# Resource requests keep ingress proxy pods small; tune here rather than per
+# exposed service. The control-plane node is NoSchedule-tainted, so proxies
+# always land on the workers.
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyClass
+metadata:
+  name: default
+spec:
+  statefulSet:
+    pod:
+      tailscaleContainer:
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi

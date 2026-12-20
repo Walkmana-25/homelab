@@ -15,6 +15,7 @@ Last reviewed: 2026-12-18
 | [`linstor-update.md`](linstor-update.md) | Safe LINSTOR package and Piraeus Operator update, verification, and rollback procedure |
 | [`litellm-iniad.md`](litellm-iniad.md) | INIAD Anthropic API models through the LiteLLM gateway: registration, pre-registration health check, and verification |
 | [`litellm-spend.md`](litellm-spend.md) | LiteLLM spend logs: where cost is recorded, how per-model-group and per-model cost is derived, and how to verify it |
+| [`tailscale.md`](tailscale.md) | Tailscale Kubernetes Operator: tailnet exposure of cluster workloads, OAuth setup, and per-service configuration |
 
 ## Maintenance Rules
 

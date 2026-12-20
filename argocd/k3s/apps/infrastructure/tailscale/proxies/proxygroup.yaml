@@ -1,0 +1,15 @@
+---
+# High-availability ingress proxy group. Exposed services opt in with the
+# tailscale.com/proxy-group: ingress annotation (see docs/tailscale.md);
+# without it they get a standalone single-replica proxy instead.
+# Cluster-scoped. Devices appear in the admin console as
+# k8s-ingress-0, k8s-ingress-1, ...
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyGroup
+metadata:
+  name: ingress
+spec:
+  type: ingress
+  replicas: 2
+  proxyClass: default
+  hostnamePrefix: k8s-ingress

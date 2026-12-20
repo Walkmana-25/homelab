@@ -13,6 +13,7 @@ resources:
   # Manifest kept in repo for reference; re-enable to reinstall.
   # - longhorn
   - cloudflare-tunnel-ingress-controller
+  - tailscale
   - victoria-metrics
   # Only the Application manifest: the workloads belong to the technitium-sd
   # Application (see technitium-sd/kustomization.yaml), so rendering the whole

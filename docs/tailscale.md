@@ -1,0 +1,114 @@
+# Tailscale Kubernetes Operator
+
+Last reviewed: 2026-12-20
+
+The cluster runs the [Tailscale Kubernetes Operator](https://tailscale.com/docs/kubernetes-operator) so workloads can be exposed to the tailnet privately, without touching the public Cloudflare Tunnel ingress (`*.lapis-dev.work`).
+
+## Layout
+
+`argocd/k3s/apps/infrastructure/tailscale/` contains two Argo CD Applications:
+
+| Application | Sync wave | Source | Purpose |
+| --- | --- | --- | --- |
+| `tailscale` | 1 | Helm chart `tailscale-operator` 1.106.6 (`https://pkgs.tailscale.com/helmcharts`) | Operator Deployment, RBAC, `tailscale` IngressClass, `tailscale.com` CRDs |
+| `tailscale-proxies` | 2 | kustomize `proxies/` | `ProxyClass` `default` and `ProxyGroup` `ingress` (2 replicas) |
+
+The proxies Application must sync after the operator because the `tailscale.com` CRDs only exist once the chart is installed. Both are rendered by the parent `infrastructure` Application; see `repository-guide.md` for the app-of-apps layout.
+
+The operator authenticates to the tailnet with an OAuth client. Credentials live in the `operator-oauth` Secret (keys `client_id`, `client_secret`) in the `tailscale` namespace, created from `operator-oauth-sealed-secret.yaml`. They are never passed through Helm values, which would commit them in plaintext.
+
+## One-time tailnet setup
+
+Before the operator can join the tailnet:
+
+1. In the [ACL policy file](https://console.tailscale.com/admin/acls/file), add to `tagOwners`:
+
+   ```json
+   "tagOwners": {
+     "tag:k8s-operator": [],
+     "tag:k8s": ["tag:k8s-operator"]
+   }
+   ```
+
+   `tag:k8s-operator` owns `tag:k8s`, so the operator can tag the proxy devices it creates.
+
+2. In [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials), create an OAuth client with `write` scope on `General/Services`, `Devices/Core`, and `Keys/Auth Keys`, all tagged `tag:k8s-operator`. Note the client ID and secret.
+
+3. Seal the credentials into the repository (run from the repo root; the `tailscale` namespace does not need to exist yet):
+
+   ```bash
+   kubectl create secret generic operator-oauth -n tailscale \
+     --from-literal=client_id='<OAUTH_CLIENT_ID>' \
+     --from-literal=client_secret='<OAUTH_CLIENT_SECRET>' \
+     --dry-run=client -o yaml \
+   | kubeseal --controller-name sealed-secrets-controller \
+       --controller-namespace kube-system --format yaml \
+     > argocd/k3s/apps/infrastructure/tailscale/operator-oauth-sealed-secret.yaml
+   ```
+
+   `--controller-name sealed-secrets-controller` is required because the chart sets `fullnameOverride: sealed-secrets-controller` (`argocd/k3s/apps/infrastructure/sealed-secrets/application.yaml`).
+
+## Exposing a workload to the tailnet
+
+The operator creates ingress proxies that forward tailnet traffic to Kubernetes `Services`. Pick the layer that matches the workload:
+
+### Layer 7 (HTTP/HTTPS)
+
+Add an `Ingress` with `ingressClassName: tailscale` to the application's kustomize overlay:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: my-app
+  annotations:
+    tailscale.com/hostname: my-app # optional MagicDNS name override
+spec:
+  ingressClassName: tailscale
+  rules:
+    - host: my-app
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: my-app
+                port:
+                  number: 80
+```
+
+The operator assigns a MagicDNS name (`<host>.<tailnet>.ts.net` or the `tailscale.com/hostname` value) and provisions a Let's Encrypt certificate automatically. HTTPS must be enabled in the tailnet DNS settings. Let's Encrypt rate limits apply to certificate issuance.
+
+### Layer 3 (TCP/UDP)
+
+Annotate the `Service`:
+
+```yaml
+metadata:
+  annotations:
+    tailscale.com/expose: "true"
+    tailscale.com/hostname: my-db # optional
+```
+
+or set `spec.type: LoadBalancer` with `spec.loadBalancerClass: tailscale`. Tailnet devices reach the service at its tailnet IP; traffic is encrypted by WireGuard, so application-level TLS is unaffected.
+
+### High availability
+
+Add `tailscale.com/proxy-group: ingress` to the `Ingress` or `Service` to route through the 2-replica `ProxyGroup` in `proxies/proxygroup.yaml` instead of a standalone single-replica proxy. Services without the annotation still work; they just get a dedicated proxy pod.
+
+## Verification
+
+After merging to `main` (Argo CD syncs automatically):
+
+```bash
+kubectl -n tailscale get pods
+kubectl get proxyclass,proxygroup
+kubectl -n tailscale logs deploy/operator | tail -50
+```
+
+In the admin console, the Machines page should show a `tailscale-operator` device tagged `tag:k8s-operator`, plus `k8s-ingress-0`/`k8s-ingress-1` once the ProxyGroup reconciles.
+
+## Rollback
+
+Remove the `tailscale` entry from `argocd/k3s/apps/infrastructure/kustomization.yaml` (or delete the Applications) and let Argo prune. The `tailscale.com` CRDs are cluster-scoped and may remain after the Applications are deleted; remove them manually if a full uninstall is required. Revoke the OAuth client in the admin console if the credentials are compromised.

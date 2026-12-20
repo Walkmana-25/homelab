@@ -1,0 +1,70 @@
+---
+# Tailscale Kubernetes Operator (https://tailscale.com/k8s/operator).
+# Installs the operator Deployment, RBAC, the "tailscale" IngressClass, and
+# the tailscale.com CRDs (ProxyClass, ProxyGroup, Connector, Tailnet, ...).
+#
+# OAuth client credentials are NOT passed via helm values (that would commit
+# them in plaintext). Instead the chart mounts the operator-oauth Secret,
+# which is created from the operator-oauth SealedSecret in this directory.
+# See docs/tailscale.md for the admin-console and kubeseal procedure.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tailscale
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: argocd
+    app.kubernetes.io/part-of: infrastructure
+  annotations:
+    # The proxies Application (proxies.yaml, sync-wave 2) needs the
+    # tailscale.com CRDs this chart installs, so it must sync afterwards.
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://pkgs.tailscale.com/helmcharts
+    chart: tailscale-operator
+    targetRevision: 1.106.6
+    helm:
+      values: |
+        operatorConfig:
+          # Must match the tags on the OAuth client created in the admin
+          # console (see docs/tailscale.md).
+          defaultTags:
+            - tag:k8s-operator
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+        proxyConfig:
+          # Proxies created by the operator are tagged tag:k8s, which
+          # tag:k8s-operator owns in the tailnet policy file.
+          defaultTags: "tag:k8s"
+          # Apply the ProxyClass named "default" (proxies/proxyclass.yaml)
+          # to services and ingresses that do not name a class explicitly.
+          defaultProxyClass: default
+        ingressClass:
+          name: tailscale
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tailscale
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
