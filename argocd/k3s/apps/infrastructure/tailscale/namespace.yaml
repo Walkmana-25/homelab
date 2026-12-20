@@ -1,0 +1,8 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tailscale
+  annotations:
+    # Create the namespace before the operator-oauth SealedSecret is applied
+    argocd.argoproj.io/sync-wave: "-1"
