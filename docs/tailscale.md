@@ -32,6 +32,18 @@ Before the operator can join the tailnet:
 
    `tag:k8s-operator` owns `tag:k8s`, so the operator can tag the proxy devices it creates.
 
+   In the same policy file, also add `autoApprovers` so `tag:k8s` proxies can advertise the Tailscale Services the operator creates for HA ingress (without it the service stays pending and no certificate is issued):
+
+   ```json
+   "autoApprovers": {
+     "services": {
+       "tag:k8s": ["tag:k8s"]
+     }
+   }
+   ```
+
+   Tailnet devices also need a grant reaching `svc:<name>` (e.g. `{"src": ["autogroup:member"], "dst": ["svc:litellm"], "ip": ["*"]}`) unless an existing accept-all ACL already covers it.
+
 2. In [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials), create an OAuth client with `write` scope on `General/Services`, `Devices/Core`, and `Keys/Auth Keys`. Assign **only** `tag:k8s-operator` as the client tag — do not also select `tag:k8s`. Note the client ID and secret.
 
    > **Note:** auth key tags must exactly match the OAuth client's tags or be owned by them. A client tagged with both `tag:k8s-operator` and `tag:k8s` cannot mint the operator's single-tag auth key and the operator crash-loops with `requested tags [tag:k8s-operator] are invalid or not permitted (400)`. `tag:k8s` is delegated to proxies through tag ownership (`tag:k8s` is owned by `tag:k8s-operator` in `tagOwners`), so the client never needs it directly.
@@ -54,7 +66,7 @@ Before the operator can join the tailnet:
 
 | Service | Tailnet address | Manifest |
 | --- | --- | --- |
-| LiteLLM | `https://litellm.<tailnet>.ts.net` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
+| LiteLLM | `https://litellm.taild7790b.ts.net` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
 
 ## Exposing a workload to the tailnet
 
