@@ -211,6 +211,11 @@ spec:
                 api_base: http://searxng.searxng.svc.cluster.local:8080
           general_settings:
             master_key: os.environ/PROXY_MASTER_KEY
+            # Reject UI_USERNAME/UI_PASSWORD and master-key logins on the
+            # Admin UI sign-in page; the master key keeps working as an API
+            # bearer token (model-sync, MCP tools, callbacks). UI access is
+            # limited to database users with the proxy_admin role.
+            disable_env_credential_login: true
             store_model_in_db: true
             # Persist request/response payloads alongside each spend log so the
             # Admin UI can show them (Logs -> request/response details). Without
