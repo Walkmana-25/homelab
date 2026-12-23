@@ -30,17 +30,18 @@ spec:
           pullPolicy: IfNotPresent
           tag: ""
 
-        # ── Public origin ──────────────────────────────────────
-        # LiteLLM runs behind the cloudflare-tunnel ingress, which terminates
-        # TLS, so the proxy pod only ever sees http. The MCP OAuth flow needs
-        # the real public origin to build its own callback URL: with
-        # PROXY_BASE_URL unset, LiteLLM resolves its origin from the request
-        # (http://<internal-host>:4000) and tries to register
-        # http://.../callback with the upstream IdP. Notion's MCP requires
-        # HTTPS redirect URIs, so DCR/authorize fails. Also marks session/SSO
-        # cookies Secure. Full origin only: no trailing slash, no path.
+        # ── External origin ────────────────────────────────────
+        # LiteLLM is exposed to the tailnet through the Tailscale ingress
+        # (tailscale-ingress.yaml), which terminates TLS, so the proxy pod only
+        # ever sees http. The MCP OAuth flow needs the real external origin to
+        # build its own callback URL: with PROXY_BASE_URL unset, LiteLLM
+        # resolves its origin from the request (http://<internal-host>:4000)
+        # and tries to register http://.../callback with the upstream IdP.
+        # Notion's MCP requires HTTPS redirect URIs, so DCR/authorize fails.
+        # Also marks session/SSO cookies Secure. Full origin only: no trailing
+        # slash, no path.
         envVars:
-          PROXY_BASE_URL: https://litellm.lapis-dev.work
+          PROXY_BASE_URL: https://litellm.taild7790b.ts.net
 
         # ── Credentials (SealedSecret, see credentials.yaml) ───
         # Master key + LITELLM_SALT_KEY + provider API keys
@@ -83,15 +84,10 @@ spec:
             memory: 2Gi
 
         # ── Ingress ────────────────────────────────────────────
-        # DNS record for the host is created by cloudflare-tunnel-ingress-controller
-        ingress:
-          enabled: true
-          className: cloudflare-tunnel
-          hosts:
-            - host: litellm.lapis-dev.work
-              paths:
-                - path: /
-                  pathType: Prefix
+        # No cloudflare-tunnel ingress: the former public hostname
+        # (litellm.lapis-dev.work) was removed. LiteLLM is reachable only via
+        # the tailnet Ingress in tailscale-ingress.yaml
+        # (https://litellm.taild7790b.ts.net).
 
         # ── PostgreSQL (CloudNativePG via litellm-postgres) ────
         db:
@@ -328,7 +324,7 @@ spec:
           # Register the proxy's own /v1/search as an MCP tool, so MCP clients
           # (e.g. the Codex app) can run the query themselves and every model
           # gets web search regardless of its protocol. Clients connect to
-          # https://litellm.lapis-dev.work/mcp and call the tool named
+          # https://litellm.taild7790b.ts.net/mcp and call the tool named
           # litellm_search-web_search with {"body": {"query": "..."}}.
           #
           # The OpenAPI spec is hand-written (search-mcp.yaml) because LiteLLM's

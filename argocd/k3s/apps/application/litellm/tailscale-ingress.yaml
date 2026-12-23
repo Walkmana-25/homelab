@@ -3,8 +3,9 @@
 # The operator assigns MagicDNS name litellm.<tailnet>.ts.net and a
 # Let's Encrypt certificate automatically; traffic is HA via the shared
 # "ingress" ProxyGroup (argocd/k3s/apps/infrastructure/tailscale,
-# docs/tailscale.md). This is tailnet-only and independent of the public
-# cloudflare-tunnel ingress (litellm.lapis-dev.work).
+# docs/tailscale.md). This is LiteLLM's only ingress: the former public
+# cloudflare-tunnel hostname (litellm.lapis-dev.work) was removed, so access
+# is tailnet-only.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
