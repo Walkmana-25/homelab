@@ -51,6 +51,7 @@
     owner: root
     group: root
     mode: "0755"
+  when: monitoring_oci_configure_docker_daemon | bool
 
 - name: Configure Docker daemon logging
   ansible.builtin.template:
@@ -60,6 +61,7 @@
     group: root
     mode: "0644"
   notify: Restart docker
+  when: monitoring_oci_configure_docker_daemon | bool
 
 - name: Enable and start chrony
   ansible.builtin.systemd_service:

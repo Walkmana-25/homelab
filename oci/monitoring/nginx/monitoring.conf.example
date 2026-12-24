@@ -58,6 +58,9 @@ server {
   client_max_body_size 16m;
 
   location = /api/v1/write {
+    # Suppress continuous ingest access logs to reduce disk I/O; error_log remains enabled.
+    access_log off;
+
     auth_basic "vmagent";
     auth_basic_user_file /etc/nginx/htpasswd-vm;
 
@@ -86,6 +89,9 @@ server {
   client_max_body_size 16m;
 
   location = /loki/api/v1/push {
+    # Suppress continuous ingest access logs to reduce disk I/O; error_log remains enabled.
+    access_log off;
+
     auth_basic "fluent-bit";
     auth_basic_user_file /etc/nginx/htpasswd-loki;
 

@@ -114,11 +114,34 @@ OCI home region
 
 ## 主要設計
 
+### OCI VM リソース設計と同居サービス保護
+
+対象 VM は既存サービスと同居する `VM.Standard.A1.Flex`（1 OCPU / 6 GB RAM、既存メモリ使用量 1.6 GB、zram 併用）を前提とします。監視スタックによる OOM や 1 OCPU 占有、既存 Docker 設定の上書きを防ぐため、次の制約を適用します。
+
+- 物理メモリ上限の合計を `3,136 MiB`（約 `3.06 GiB`）、zram スワップ上限の合計を `640 MiB` に制限します。
+- `cpu_shares` を Docker デフォルト（`1024`）より低く設定し、CPU 競合時は既存サービスを優先します。
+- コンテナログのローテーション（`json-file`, `max-size: "10m"`, `max-file: "3"`）は `compose.yaml` の各サービスに設定し、`ansible/roles/monitoring_oci` では `monitoring_oci_configure_docker_daemon: false` をデフォルトとして既存 `/etc/docker/daemon.json` の上書きおよび Docker 再起動を防ぎます。
+
+| サービス | `mem_limit` | `memswap_limit`（zram 枠） | `cpus` / `cpu_shares` | ランタイム制御 |
+| --- | --- | --- | --- | --- |
+| `victoriametrics` | `1536m` | `1792m`（`+256m`） | `0.6` / `512` | `-memory.allowedPercent=60`, `-search.maxConcurrentRequests=2`, `-search.maxMemoryPerQuery=256MiB`, `-search.maxWorkersPerQuery=1` |
+| `loki` | `1024m` | `1280m`（`+256m`） | `0.6` / `512` | `GOMEMLIMIT=800MiB`, `GOMAXPROCS=1` |
+| `grafana` | `512m` | `640m`（`+128m`） | `0.5` / `512` | `GOMEMLIMIT=400MiB` |
+| `node-exporter` | `64m` | `64m`（`+0`） | `0.1` / `256` | — |
+| **合計** | **`3,136 MiB`（約 `3.06 GiB`）** | **zram 上限 `640 MiB`** | 既存サービス優先 | — |
+
+- バックグラウンドジョブは低優先度で実行します。
+  - `grafana-mysql-backup.service`: `Nice=15`、`IOSchedulingClass=idle`、`CPUQuota=30%`
+  - `oci-heartbeat.service`: `Nice=10`
+- **zram 運用方針**: ホスト全体設定のため Ansible 管理外とし、手動設定します。推奨値は **容量 2〜3 GB・圧縮アルゴリズム `lz4`** です。zram は一時的なスパイクで OOM 死するのを防ぐ保険として使い、平常時にスワップが常態化する状態（GC + zram 圧縮による 1 OCPU 競合）は避けます。
+- **スケールアップ / 保持期間見直しの判断基準**: VictoriaMetrics 180日保持は現行実測で定常 `21.8 GiB`（マージ余白込み推奨 `35〜40 GiB`）必要なため、ブートボリューム圧迫が懸念される場合は専用ボリューム分離または保持期間 `90d` への短縮を検討します。zram 使用の常態化や CPU 競合による既存サービス応答劣化が続く場合は、Always Free 枠内での `2 OCPU / 12 GB RAM` への増強または専用 VM 分離を検討します。
+
 ### VictoriaMetrics
 
 - シングルノード VictoriaMetrics を Compose で実行します。
 - 永続データは `/srv/monitoring/vmdata` に置きます。
-- 保持期間は現行と同じ 180日を初期値とします。
+- 保持期間は現行と同じ 180日（`-retentionPeriod=180d`）を維持します（2026-12-24 時点の実測定常容量: `big+small` 約 `18.8 GiB` + `indexdb` 約 `3.0 GiB` = 計 `21.8 GiB`、月増約 `3.0〜3.9 GiB/月`、メモリ実測約 `1.3 GiB`。マージ余白込み推奨ディスク `35〜40 GiB`）。
+- 1 OCPU / `1536m` 制限下でクエリ競合・メモリスパイクを抑えるため、`-memory.allowedPercent=60`、`-search.maxConcurrentRequests=2`、`-search.maxMemoryPerQuery=256MiB`、`-search.maxWorkersPerQuery=1` を指定します。
 - `-dedup.minScrapeInterval=60s` を使い、remote write 再送時の重複を抑えます。
 - OCI VM 自身を監視するため、`-promscrape.config` で少なくとも次を scrape します。
   - node-exporter
@@ -151,6 +174,11 @@ https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
 - Loki 保持期間は 90日（`2160h`）とします。Loki compactor の保持処理が壊れた場合に備え、120日（90日 + 30日余裕）で object を削除する安全網 Lifecycle ルールを設定します。
 - 最初は Standard tier を使います。Infrequent Access への移行は、クエリ頻度と retrieval fee を計測してから判断します。
 - `zstd` チャンク圧縮は固定イメージで検証してから有効化します。CPU が問題になる場合は `gzip` に戻します。
+- 1 OCPU / `1024m` 制限下での OOM や CPU 占有を防ぐため、クエリ負荷制限を設定します（データ保持期間は `2160h` / 90日のまま、1クエリの最大期間を 7日に制限）。
+  - `querier.max_concurrent: 2`
+  - `limits_config.max_query_parallelism: 2`、`tsdb_max_query_parallelism: 4`
+  - `limits_config.max_query_length: 168h`（7日間）、`query_timeout: 30s`
+  - `limits_config.max_entries_limit_per_query: 2000`、`max_query_series: 500`、`split_queries_by_interval: 1h`
 
 ### Grafana と HeatWave MySQL
 
@@ -175,6 +203,7 @@ https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
 - Tailscale は使わず、既存の公開 HTTPS を維持します。
 - `vm-ingest` / `loki-ingest` は nginx Basic Auth で保護し、htpasswd ファイルはエンドポイント別に分離します（`/etc/nginx/htpasswd-vm`、`/etc/nginx/htpasswd-loki`）。
 - `vm-ingest` / `loki-ingest` には `client_max_body_size 16m;`（デフォルト `1m` 以上）を設定し、バッチ送信時の HTTP 413 を防ぎます。
+- 高頻度取り込みによるディスク I/O を抑えるため、`vm-ingest` の `/api/v1/write` と `loki-ingest` の `/loki/api/v1/push` では `access_log off;` を設定します（`error_log` と Grafana のアクセスログは維持）。
 - Grafana には nginx Basic Auth や OAuth / OIDC を置かず、初期実装では Grafana 自身のログインのみとします（OAuth / OIDC・2FA は後続検討）。
 
 ### OCI Monitoring heartbeat
@@ -287,7 +316,7 @@ ansible/
      - `docker.io/grafana/grafana:13.3.2`（クラスタ稼働版は `13.3.2-distroless`。Compose 内 `wget` healthcheck 対応のため非 distroless を採用）
      - `quay.io/prometheus/node-exporter:v1.13.1`（Compose 内 `wget` healthcheck）
    - PVC 実使用量（2026-12-24 時点）:
-     - `vmsingle-victoria-metrics-k8s-stack`（40Gi NFS PVC）: `vm_data_size_bytes` 合計 約 21.8 GiB
+     - `vmsingle-victoria-metrics-k8s-stack`（40Gi NFS PVC）: `vm_data_size_bytes` 合計 約 21.8 GiB（`big+small` 約 `18.8 GiB` + `indexdb` 約 `3.0 GiB`、月増約 `3.0〜3.9 GiB/月`、メモリ実測 `1287Mi`）
      - `storage-loki-0`（実 PVC 32Gi / manifest 64Gi NFS）: 256Gi NFS プール共有使用量 52.2 GiB
      - `grafana`（1Gi `ssd` PVC）: 約 70.5 MiB
 3. 既存 Grafana dashboard と alert rules を provisioning 形式へ移します。dashboard は次の 3 系統を移行対象とします。

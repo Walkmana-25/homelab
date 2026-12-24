@@ -37,6 +37,16 @@ limits_config:
   volume_enabled: true
   ingestion_rate_mb: 20
   ingestion_burst_size_mb: 40
+  max_query_parallelism: 2
+  tsdb_max_query_parallelism: 4
+  max_query_length: 168h
+  query_timeout: 30s
+  max_entries_limit_per_query: 2000
+  max_query_series: 500
+  split_queries_by_interval: 1h
+
+querier:
+  max_concurrent: 2
 
 compactor:
   working_directory: /var/loki/compactor

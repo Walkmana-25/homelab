@@ -7,3 +7,4 @@ After=network-online.target
 Type=oneshot
 EnvironmentFile=/etc/oci-heartbeat/heartbeat.env
 ExecStart=/usr/bin/python3 /usr/local/bin/oci-heartbeat.py
+Nice=10
