@@ -1,0 +1,8 @@
+---
+- name: Bootstrap OCI monitoring host
+  hosts: oci_monitoring
+  become: true
+  vars:
+    monitoring_oci_mode: bootstrap
+  roles:
+    - role: monitoring_oci

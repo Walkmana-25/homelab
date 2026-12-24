@@ -1,0 +1,9 @@
+[Unit]
+Description=Post OCI monitoring heartbeat
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/oci-heartbeat/heartbeat.env
+ExecStart=/usr/bin/python3 /usr/local/bin/oci-heartbeat.py

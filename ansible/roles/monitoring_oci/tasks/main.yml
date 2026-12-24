@@ -1,0 +1,8 @@
+---
+- name: Include bootstrap tasks
+  ansible.builtin.include_tasks: bootstrap.yml
+  when: monitoring_oci_mode | default('deploy') == 'bootstrap'
+
+- name: Include deploy tasks
+  ansible.builtin.include_tasks: deploy.yml
+  when: monitoring_oci_mode | default('deploy') == 'deploy'

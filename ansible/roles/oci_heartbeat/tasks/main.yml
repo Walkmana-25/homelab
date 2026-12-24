@@ -1,0 +1,65 @@
+---
+- name: Validate heartbeat configuration
+  ansible.builtin.assert:
+    that:
+      - oci_heartbeat_mode in ["homelab", "monitoring_stack"]
+      - oci_heartbeat_auth in ["api_key", "instance_principal"]
+    fail_msg: >-
+      oci_heartbeat_mode must be homelab or monitoring_stack, and
+      oci_heartbeat_auth must be api_key or instance_principal
+
+- name: Create OCI heartbeat directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: /etc/oci-heartbeat
+      mode: "0700"
+    - path: /usr/local/lib/oci-heartbeat
+      mode: "0755"
+
+- name: Install OCI heartbeat script
+  ansible.builtin.template:
+    src: oci-heartbeat.py.j2
+    dest: /usr/local/bin/oci-heartbeat.py
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install OCI heartbeat environment file
+  ansible.builtin.template:
+    src: oci-heartbeat.env.j2
+    dest: /etc/oci-heartbeat/heartbeat.env
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install OCI heartbeat service
+  ansible.builtin.template:
+    src: oci-heartbeat.service.j2
+    dest: /etc/systemd/system/oci-heartbeat.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Install OCI heartbeat timer
+  ansible.builtin.template:
+    src: oci-heartbeat.timer.j2
+    dest: /etc/systemd/system/oci-heartbeat.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Configure OCI heartbeat timer
+  ansible.builtin.systemd_service:
+    name: oci-heartbeat.timer
+    enabled: "{{ oci_heartbeat_enabled | bool }}"
+    state: "{{ 'started' if oci_heartbeat_enabled | bool else 'stopped' }}"

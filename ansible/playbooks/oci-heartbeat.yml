@@ -1,0 +1,6 @@
+---
+- name: Install OCI heartbeat timer
+  hosts: k3s_router:oci_monitoring
+  become: true
+  roles:
+    - role: oci_heartbeat
