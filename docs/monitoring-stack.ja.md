@@ -77,7 +77,7 @@ OCI VM（Docker Compose + ホスト nginx/certbot）
 - nginx と certbot は、この VM で他サービスに既に使っているものを再利用します。`cloudflared` と Caddy は使いません。
 - nginx が 80/443 で Let's Encrypt 証明書により TLS を終端します。DNS レコードは OCI のパブリック IP に既に割り当て済みです。
 - Grafana、VictoriaMetrics、Loki は `127.0.0.1` のみにバインドし、nginx だけが公開オリジンです。取り込みエンドポイントは nginx の Basic Auth とパス制限で保護します。
-- Grafana は独自ログインを使います。Cloudflare Access は置かないため、nginx の Basic Auth か IP 許可リストを二段目として置きます。
+- Grafana は独自ログインを使います。Cloudflare Access、nginx Basic Auth、OAuth / OIDC は初期スコープでは置きません。
 - アラートプレーン（Grafana と外部通知経路）はホームラボの外で動くため、ホームラボ障害時にアラートが止まりません。これにはデータ欠損アラートとハートビートが必要です。[ホームラボ障害時のアラート](#ホームラボ障害時のアラート)を参照してください。
 
 ## OCI リソース設計
@@ -270,7 +270,7 @@ nginx と certbot は、この VM で他サービスに既に使っています�
 
 | ホスト名 | オリジン | 保護 |
 | --- | --- | --- |
-| `grafana.<domain>` | `http://127.0.0.1:3000` | nginx Basic Auth または IP 許可リスト + Grafana ログイン |
+| `grafana.<domain>` | `http://127.0.0.1:3000` | Grafana 自身のログイン（nginx Basic Auth・OAuth は使わない） |
 | `vm-ingest.<domain>` | `http://127.0.0.1:8428` | nginx Basic Auth、パス制限 |
 | `loki-ingest.<domain>` | `http://127.0.0.1:3100` | nginx Basic Auth、パス制限 |
 
@@ -299,9 +299,6 @@ server {
     ssl_certificate     /etc/letsencrypt/live/grafana.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/grafana.example.com/privkey.pem;
 
-    auth_basic "Grafana";
-    auth_basic_user_file /etc/nginx/.htpasswd;
-
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host $host;
@@ -318,9 +315,11 @@ server {
     ssl_certificate     /etc/letsencrypt/live/vm-ingest.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/vm-ingest.example.com/privkey.pem;
 
+    client_max_body_size 16m;
+
     location = /api/v1/write {
         auth_basic "vmagent";
-        auth_basic_user_file /etc/nginx/.htpasswd;
+        auth_basic_user_file /etc/nginx/htpasswd-vm;
         proxy_pass http://127.0.0.1:8428;
     }
 
@@ -336,9 +335,11 @@ server {
     ssl_certificate     /etc/letsencrypt/live/loki-ingest.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/loki-ingest.example.com/privkey.pem;
 
+    client_max_body_size 16m;
+
     location = /loki/api/v1/push {
         auth_basic "fluent-bit";
-        auth_basic_user_file /etc/nginx/.htpasswd;
+        auth_basic_user_file /etc/nginx/htpasswd-loki;
         proxy_pass http://127.0.0.1:3100;
     }
 
@@ -348,15 +349,14 @@ server {
 }
 ```
 
-Basic Auth ファイルの作成:
+Basic Auth ファイルの作成（エンドポイント別に分離）:
 
 ```bash
-sudo htpasswd -c /etc/nginx/.htpasswd vmagent
-sudo htpasswd /etc/nginx/.htpasswd fluent-bit
-sudo htpasswd /etc/nginx/.htpasswd grafana
+sudo htpasswd -c /etc/nginx/htpasswd-vm vmagent
+sudo htpasswd -c /etc/nginx/htpasswd-loki fluent-bit
 ```
 
-パスワードは 1Password に保存します。`/etc/nginx/.htpasswd` はデプロイ時に生成するか、root 所有のファイルとして Git の外に置きます。平文もハッシュファイルもコミットしません。
+パスワードは 1Password に保存します。`/etc/nginx/htpasswd-*` はデプロイ時に生成するか、root 所有のファイルとして Git の外に置きます。平文もハッシュファイルもコミットしません。
 
 証明書の取得:
 
@@ -371,7 +371,7 @@ sudo nginx -t && sudo systemctl reload nginx
 - `vm-ingest` は `/api/v1/write` のみ許可。クエリエンドポイントは内部に留めます。
 - `loki-ingest` は `/loki/api/v1/push` のみ許可。`/ready` と `/metrics` は内部に留め、Compose のヘルスチェックを使います。
 - それ以外は 404 を返し、管理 API へ到達させません。
-- Grafana は nginx Basic Auth と Grafana 自身のログインで保護します。この設計に Cloudflare Access はありません。
+- Grafana には nginx Basic Auth や OAuth / OIDC を置かず、Grafana 自身のログインで保護します。この設計に Cloudflare Access はありません。
 
 ## VictoriaMetrics
 
@@ -508,6 +508,13 @@ docker run --rm \
 クラウドエンドポイント向けの2つ目の Loki 出力を追加します。二重書き込み中はローカル出力も残します。
 
 ```ini
+[SERVICE]
+    storage.path  /var/log/flb-buffer/
+
+[INPUT]
+    # 既存の kube.* / host.* 各 [INPUT] に追加
+    storage.type  filesystem
+
 [OUTPUT]
     Name          loki
     Match         kube.*
@@ -518,12 +525,24 @@ docker run --rm \
     http_user     ${LOKI_INGEST_USER}
     http_passwd   ${LOKI_INGEST_PASSWORD}
     labels        job=fluent-bit,log_type=$log_type,namespace=$kubernetes['namespace_name'],pod=$kubernetes['pod_name'],container=$kubernetes['container_name']
-    storage.path  /var/log/flb-buffer/
+    storage.total_limit_size 2G
+    retry_limit   False
+
+[OUTPUT]
+    Name          loki
+    Match         host.*
+    Host          loki-ingest.lapis-dev.work
+    Port          443
+    URI           /loki/api/v1/push
+    tls           On
+    http_user     ${LOKI_INGEST_USER}
+    http_passwd   ${LOKI_INGEST_PASSWORD}
+    labels        job=fluent-bit,log_type=$log_type
     storage.total_limit_size 2G
     retry_limit   False
 ```
 
-VM 側の Ansible ロール (`ansible/roles/fluent_bit/`) にも同じ2つ目の出力が必要です。OCI の短い障害でログを落とさないよう、ファイルシステムバッファを使います。バッファは想定する障害継続時間に合わせてサイズ設定します。2G は出発点であり、保証ではありません。
+k8s DaemonSet では `storage.path` 用のボリュームマウント（`emptyDir` または `hostPath`）を追加し、メモリ上限（現行 `128Mi`）を見直してください。VM 側の Ansible ロール (`ansible/roles/fluent_bit/`) にも同じ2つ目の出力が必要です。OCI の短い障害でログを落とさないよう、ファイルシステムバッファを使います。バッファは想定する障害継続時間に合わせてサイズ設定します。2G は出発点であり、保証ではありません。
 
 ## Grafana プロビジョニング
 
@@ -913,7 +932,7 @@ Lifecycle ルールが無効のままだと、この計画は上限を持ちま�
 
 - パブリック IP: SSH を安定した CIDR に制限します。パスワード認証を無効化します。`fail2ban` も検討します。
 - 公開するのは nginx の 80/443 だけです。Grafana、VictoriaMetrics、Loki は `127.0.0.1` にバインドし、nginx がプロキシします。
-- Grafana は nginx Basic Auth と Grafana 自身のログインで保護します。SSO が必要なら Grafana の OAuth を設定してください。
+- Grafana は自身のログインで保護します（nginx Basic Auth や OAuth / SSO は初期スコープ外）。
 - 取り込みエンドポイントは正確なパス（`/api/v1/write` と `/loki/api/v1/push`）のみを nginx Basic Auth で許可します。
 - TLS 証明書は certbot が管理します。`certbot.timer` を有効にし、更新失敗を監視してください。
 - B2 アプリケーションキーはバケットスコープにし、`listFiles`、`readFiles`、`writeFiles`、`deleteFiles` のみ付与します。
@@ -969,13 +988,13 @@ chmod 600 /opt/monitoring/.env
 
 `.env` はコミットしません。`.gitignore` に `.env`、`.env.*`（`.env.example` と `.env.tpl` を除く）、`secrets/` を追加します。
 
-nginx の Basic Auth パスワードは `.env` には入れません。デプロイ時に 1Password から `/etc/nginx/.htpasswd` を生成します。
+nginx の Basic Auth パスワードは `.env` には入れません。デプロイ時に 1Password からエンドポイント別の htpasswd ファイルを生成します。
 
 ```bash
 op read 'op://Homelab/nginx/vmagent-password' \
-  | sudo htpasswd -i /etc/nginx/.htpasswd vmagent
+  | sudo htpasswd -i /etc/nginx/htpasswd-vm vmagent
 op read 'op://Homelab/nginx/fluent-bit-password' \
-  | sudo htpasswd -i /etc/nginx/.htpasswd fluent-bit
+  | sudo htpasswd -i /etc/nginx/htpasswd-loki fluent-bit
 ```
 
 ### Grafana 管理者シークレット
@@ -1100,7 +1119,7 @@ systemctl status monitoring
    curl -fsS http://127.0.0.1:3000/api/health
    ```
 
-5. `https://grafana.<domain>` を nginx 経由（Basic Auth + Grafana ログイン）で開きます。
+5. `https://grafana.<domain>` を nginx 経由（Grafana ログイン）で開きます。
 6. データソース、ダッシュボード、アラートルールが読み込まれたか確認します。
 
 ### Phase 3: メトリクス経路

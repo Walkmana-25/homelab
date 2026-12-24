@@ -1,6 +1,6 @@
 # 監視スタック OCI 移行の実装計画
 
-最終確認: 2026-12-18
+最終確認: 2026-12-24
 
 ステータス: 実装計画です。クラスタ、OCI、DNS、デプロイ状態は変更していません。このドキュメントは実装前の合意事項と作業順序を記録するものです。
 
@@ -28,9 +28,11 @@
 | ログの chunks / index | OCI Object Storage |
 | Grafana DB | OCI HeatWave MySQL Always Free |
 | 実行基盤 | 単一 OCI VM 上の Docker Compose |
-| エッジ | ホスト nginx / certbot |
+| エッジ | ホスト nginx / certbot（Tailscale は使わず公開 HTTPS を維持。取り込み口は nginx Basic Auth、Grafana は Grafana 自身のログインのみ） |
 | 収集層 | オンプレミスに残す |
+| オンプレ vmsingle | 14日保持のローカルバッファとして維持（Headlamp の Prometheus プラグイン依存を満たす） |
 | デプロイ | GitHub Actions から SSH 経由で Ansible を実行 |
+| シークレット展開 | Ansible デプロイ時に .env / シークレットを生成・配置（起動時 op inject には依存しない） |
 | heartbeat / dead-man switch | OCI Monitoring custom metric と absence alarm |
 | 通知 | Grafana は Discord、OCI Monitoring は Discord Slack 互換 endpoint を検証 |
 | 過去データ | 移行しない |
@@ -63,6 +65,7 @@
 - 高可用性化
 - `vmalert` / Alertmanager への移行
 - push 型 node exporter メトリクス収集への全面移行
+- Grafana の OAuth / OIDC 連携・2FA（IdP 連携）
 
 SSH / ユーザー設計は後続タスクです。GitHub Actions による本番デプロイを有効化する前に、少なくとも使用する SSH ユーザー、認証、権限、host key verification、シークレット配布方法を決めて実装する必要があります。それまでは deploy workflow を実装しても、本番デプロイ用途では有効化しません。
 
@@ -124,6 +127,7 @@ OCI home region
   - Grafana `/metrics`
 - オンプレミス `vmagent` には検証期間中、オンプレミス `vmsingle` と OCI VictoriaMetrics への二重書き込みを設定します。
 - remote write のディスクバッファを設定し、OCI 側の短い停止でサンプルを失わないようにします。
+- カットオーバー後もオンプレミス `vmsingle` は 14日（2週間）保持のローカルバッファとして維持し、Headlamp の Prometheus プラグイン依存（`argocd/k3s/apps/infrastructure/headlamp/vmsingle-discovery-service.yaml`）を満たします。
 
 ### Loki と OCI Object Storage
 
@@ -138,6 +142,8 @@ https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
 ```
 
 - 認証には Customer Secret Key を使います。専用ユーザーを作り、対象 bucket だけに必要な権限を付与します。
+- OCI アカウントは従量課金（PAYG）前提のため、Always Free の 20 GiB 枠超過は問題ありません。
+- `s3forcepathstyle: true` を設定し、Loki 3.x（AWS SDK v2）と OCI Object Storage S3 互換 API の相性（checksum ヘッダー等）を固定イメージで実書き込み・読み取り・compactor 削除まで検証します。
 - Object Storage のバージョニングはデフォルト無効です。Loki bucket では無効のままにします。
 - Lifecycle では少なくとも未完了 multipart upload を削除します。7日を初期値とします。
 - Loki compactor の保持処理が壊れた場合に備え、180日保持より長い日数で object を削除する安全網を検討します。初期候補は200日です。
@@ -157,9 +163,17 @@ https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
   - 自動バックアップ保持1日
   - manual backup / point-in-time recovery なし
   - SLA なし
-- 上記制約があるため、日次の logical backup を必須とします。`mysqldump` または同等の方法で Object Storage の別 bucket または別 prefix に保存し、Loki data の Lifecycle と混ぜません。
+- Grafana には `GF_DATABASE_TYPE=mysql`、`GF_DATABASE_HOST`、`GF_DATABASE_NAME`、`GF_DATABASE_USER`、`GF_DATABASE_PASSWORD`、および HeatWave の TLS 必須要件に合わせた `GF_DATABASE_SSL_MODE` を設定します。
+- 上記制約があるため、日次の logical backup を必須とします。監視 VM 上の systemd timer から `mysqldump --single-transaction --set-gtid-purged=OFF` で取得し、Object Storage の別 bucket または別 prefix に保存します。Loki data の Lifecycle とは混ぜません。
 - Grafana の dashboard、アラートルール、データソース、コンタクトポイントはファイルベース provisioning とし、UI 編集を運用上の正本にしません。
 - HeatWave の自動アップグレード後に Grafana が起動し、alert rule を読み込めることを smoke test で確認します。
+
+### nginx とエッジ保護
+
+- Tailscale は使わず、既存の公開 HTTPS を維持します。
+- `vm-ingest` / `loki-ingest` は nginx Basic Auth で保護し、htpasswd ファイルはエンドポイント別に分離します（`/etc/nginx/htpasswd-vm`、`/etc/nginx/htpasswd-loki`）。
+- `vm-ingest` / `loki-ingest` には `client_max_body_size 16m;`（デフォルト `1m` 以上）を設定し、バッチ送信時の HTTP 413 を防ぎます。
+- Grafana には nginx Basic Auth や OAuth / OIDC を置かず、初期実装では Grafana 自身のログインのみとします（OAuth / OIDC・2FA は後続検討）。
 
 ### OCI Monitoring heartbeat
 
@@ -192,7 +206,7 @@ absent_over_time({job="homelab-heartbeat"}[15m])
 
 #### 第3層: OCI VM / monitoring stack heartbeat
 
-- 監視 VM 上に systemd timer を置き、Grafana、VictoriaMetrics、Loki、HeatWave への疎通が成功した時だけ custom metric を投稿します。
+- 監視 VM 上に systemd timer を置き、Grafana、VictoriaMetrics、Loki、HeatWave への疎通および Let's Encrypt TLS 証明書の残日数チェック（または certbot 更新失敗検知）が成功した時だけ custom metric を投稿します。
 - VM 側は可能なら dynamic group と instance principal を使い、長期 API key を避けます。
 - 投稿が10分欠けた場合に absence alarm を発火させます。
 - この alarm は Grafana 自身や Docker Compose が停止した場合の最終通知経路です。
@@ -261,7 +275,11 @@ ansible/
 
 1. `oci/monitoring/` の Compose と設定ファイルを作成します。
 2. 現在のクラスタで使われている Grafana / Loki / VictoriaMetrics のイメージまたは chart 版数を記録し、固定バージョンを決めます。
-3. 既存 Grafana dashboard / alert rules を provisioning 形式へ移します。
+3. 既存 Grafana dashboard と alert rules を provisioning 形式へ移します。dashboard は次の 3 系統を移行対象とします。
+   - Git 内カスタム ConfigMap（`argocd/k3s/apps/infrastructure/victoria-metrics/*-dashboard.yaml`）
+   - `victoria-metrics-k8s-stack` chart の `defaultDashboardsEnabled: true` で生成されるデフォルトダッシュボード
+   - `argocd/k3s/apps/infrastructure/grafana/application.yaml` の `gnetId: 22874`（revision 3）
+   また、オンプレミスの `vmsingle` 等を参照する既存アラートルール（`argocd/k3s/apps/infrastructure/grafana/alert-rules/meta.yaml` など）を移行後構成および OCI コンポーネントに合わせて調整します。
 4. VictoriaMetrics scrape config を作成します。
 5. Ansible inventory / playbook / role を作成します。
 6. GitHub Actions CI を作成します。
@@ -296,7 +314,7 @@ ansible/
 完了条件:
 
 - 監視 VM から HeatWave へ TCP 3306 で接続できる
-- Object Storage にテスト object を書き込み、読み取り、削除できる
+- Object Storage にテスト object を書き込み、読み取り、削除できる（Loki 固定イメージからの S3 互換書き込み・読み取り・compactor 削除は Phase B または Phase C で確認する）
 - Notifications topic へテスト通知を送れる
 - absence alarm が作成済みである
 - DNS と certbot HTTP-01 の前提が成立している
@@ -309,7 +327,7 @@ ansible/
 
 1. Ansible bootstrap を実行します。
 2. `/opt/monitoring` に Compose 設定を配置します。
-3. `.env` と Grafana admin secret を 1Password から生成します。
+3. Ansible デプロイ時に 1Password から `.env` と Grafana admin secret を生成・配置します（起動時の `systemd ExecStartPre` で `op inject` はしません）。
 4. monitoring systemd unit を有効化します。
 5. `docker compose up -d --wait` で起動します。
 6. nginx server block と証明書を有効化します。
@@ -321,6 +339,7 @@ ansible/
 - VictoriaMetrics health endpoint が成功する
 - Loki `/ready` が成功する
 - Grafana が HeatWave に接続できる
+- Loki 固定イメージから OCI Object Storage への書き込み・読み取り・compactor 削除疎通が確認できる
 - Grafana の datasource、dashboard、alert rule、contact point が読み込まれる
 
 ### Phase D: メトリクス二重書き込み
@@ -348,9 +367,9 @@ ansible/
 
 作業:
 
-1. k8s Fluent Bit DaemonSet に OCI 向け Loki output を追加します。
+1. k8s Fluent Bit DaemonSet に `Match kube.*` と `Match host.*`（k3s ノードの journald）の両方の OCI 向け Loki output を追加します。
 2. Ansible 管理の VM Fluent Bit にも OCI 向け output を追加します。
-3. ファイルシステムバッファと retry 設定を確認します。
+3. Fluent Bit 設定は `[SERVICE]` に `storage.path`、`[INPUT]` に `storage.type filesystem`、`[OUTPUT]` に `storage.total_limit_size` を配置します。k8s DaemonSet ではバッファ用ボリューム（`emptyDir` または `hostPath`）をマウントし、メモリ上限（現行 `128Mi`）を見直します。
 4. OCI Loki にログが届くことを確認します。
 5. Object Storage に chunk / index が作られることを確認します。
 
@@ -409,7 +428,7 @@ ansible/
 
 1. 2〜4週間並走します。
 2. Fluent Bit からオンプレミス Loki output を削除します。
-3. `vmagent` を `victoria-metrics-agent` chart へ移すか、`vmsingle` を縮小します。
+3. オンプレミス `vmsingle` の保持期間を 14日（2週間）のローカルバッファへ縮小して維持します（Headlamp の Prometheus プラグイン依存も維持するため、`vmsingle` と `headlamp-vmsingle` は削除しません）。
 4. `grafana` と `loki` を Argo CD から削除します。
 5. 必要がなくなった LoadBalancer、NodePort、router proxy を削除します。
 6. バックアップ後に PVC / PV を削除します。
@@ -492,6 +511,7 @@ docker run --rm \
 
 - `.env`、生成した secret、kubeconfig、API key、Customer Secret Key をコミットしません。
 - `.env.tpl` には `op://` 参照だけを書きます。
+- `.env` とシークレットは VM 起動時の `systemd ExecStartPre` ではなく、Ansible デプロイ時に生成・配置します。
 - 1Password には少なくとも次を登録します。
   - OCI Object Storage Customer Secret Key
   - Grafana admin password
@@ -514,7 +534,6 @@ docker run --rm \
 - OCI Notifications が Discord Slack 互換 endpoint を受け付けるか
 - HeatWave logical backup の保持期間と実行方法
 - Grafana / Loki / VictoriaMetrics の exact image pin
-- カットオーバー後にオンプレミス `vmsingle` を14〜30日分のバッファとして残すか
 - OCI Monitoring absence alarm の最適な検出時間
 
 ## 実装開始時の最初の作業
