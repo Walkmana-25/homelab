@@ -10,12 +10,18 @@
   "enabledManagers": [
     "argocd",
     "github-actions",
-    "custom.regex"
+    "custom.regex",
+    "docker-compose"
   ],
   "argocd": {
     "managerFilePatterns": [
       "/argocd/k3s/application-.+\\.ya?ml$/",
       "/argocd/k3s/apps/.+/application\\.ya?ml$/"
+    ]
+  },
+  "docker-compose": {
+    "managerFilePatterns": [
+      "/oci/monitoring/compose\\.ya?ml$/"
     ]
   },
   "customManagers": [

@@ -1,0 +1,50 @@
+name: Monitoring OCI Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitoring-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Guard production deployment
+        env:
+          MONITORING_DEPLOY_ENABLED: ${{ vars.MONITORING_DEPLOY_ENABLED }}
+        run: |
+          if [ "$MONITORING_DEPLOY_ENABLED" != "true" ]; then
+            echo "::error::Production CD is intentionally disabled until SSH hardening and the dedicated GitHub Actions deploy user are completed."
+            echo "Complete the sshd configuration, sudoers rules, forced command, and host key pinning before setting vars.MONITORING_DEPLOY_ENABLED=true."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: ansible/requirements.txt
+
+      - name: Install Ansible dependencies
+        working-directory: ansible
+        run: make install-lint && make install-requirements
+
+      - name: Deploy monitoring stack (placeholder)
+        working-directory: ansible
+        run: |
+          # Once SSH hardening and the dedicated GitHub Actions deploy user are complete:
+          # 1. Write the MONITORING_SSH_KEY secret to a temporary key file with strict permissions.
+          # 2. Pin the OCI host key in a dedicated known_hosts file.
+          # 3. Run: ansible-playbook -i inventories/oci/monitoring.yml playbooks/monitoring-oci-deploy.yml
+          echo "::error::The Ansible deploy step is a placeholder until MONITORING_SSH_KEY, known_hosts pinning, and the deploy user design are implemented."
+          exit 1
