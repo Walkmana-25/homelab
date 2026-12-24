@@ -1,0 +1,6 @@
+[Unit]
+Description=Back up the Grafana MySQL database to OCI Object Storage
+
+[Service]
+Type=oneshot
+ExecStart=/opt/monitoring/scripts/backup-grafana-mysql.sh

@@ -1,0 +1,102 @@
+name: monitoring
+
+services:
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.158.0
+    command:
+      - -storageDataPath=/victoria-metrics-data
+      - -retentionPeriod=180d
+      - -httpListenAddr=:8428
+      - -dedup.minScrapeInterval=60s
+      - -promscrape.config=/etc/victoriametrics/scrape.yaml
+    ports:
+      - "127.0.0.1:8428:8428"
+    volumes:
+      - "${VM_DATA_DIR:-/srv/monitoring/vmdata}:/victoria-metrics-data"
+      - "./victoriametrics/scrape.yaml:/etc/victoriametrics/scrape.yaml:ro"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8428/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  loki:
+    image: docker.io/grafana/loki:3.7.9
+    command: ["-config.file=/etc/loki/loki-config.yaml", "-config.expand-env=true"]
+    env_file: [".env"]
+    environment:
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    ports:
+      - "127.0.0.1:3100:3100"
+    volumes:
+      - "./loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro"
+      - "${LOKI_DATA_DIR:-/srv/monitoring/lokidata}:/var/loki"
+    restart: unless-stopped
+    # grafana/loki:3.7.9 is distroless and contains neither a shell nor wget/curl.
+    # Readiness is checked externally at http://127.0.0.1:3100/ready.
+
+  grafana:
+    image: docker.io/grafana/grafana:13.3.2
+    env_file: [".env"]
+    environment:
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_DATABASE_TYPE: mysql
+      GF_DATABASE_HOST: ${GF_DATABASE_HOST}
+      GF_DATABASE_NAME: ${GF_DATABASE_NAME}
+      GF_DATABASE_USER: ${GF_DATABASE_USER}
+      GF_DATABASE_PASSWORD: ${GF_DATABASE_PASSWORD}
+      GF_DATABASE_SSL_MODE: ${GF_DATABASE_SSL_MODE:-true}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_METRICS_ENABLED: "true"
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - "./grafana/provisioning:/etc/grafana/provisioning:ro"
+      - "./grafana/dashboards:/var/lib/grafana/dashboards:ro"
+    secrets:
+      - grafana_admin_password
+    depends_on:
+      victoriametrics:
+        condition: service_healthy
+      loki:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.13.1
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/containerd/.+|var/lib/docker/.+|var/lib/kubelet/.+)($|/)
+      - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs|erofs)$
+    volumes:
+      - "/proc:/host/proc:ro"
+      - "/sys:/host/sys:ro"
+      - "/:/host/root:ro,rslave"
+    expose:
+      - "9100"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9100/metrics"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+secrets:
+  grafana_admin_password:
+    file: ./secrets/grafana_admin_password

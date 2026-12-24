@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Grafana MySQL backup
+
+[Timer]
+OnCalendar=*-*-* 18:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5m
+
+[Install]
+WantedBy=timers.target
