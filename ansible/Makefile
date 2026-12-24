@@ -20,6 +20,7 @@ check: lint
 	ansible-inventory -vv -i inventories/k3s/inventory-fluent-bit.yml --list > /dev/null
 	ansible-inventory -vv -i inventories/k3s/inventory-linstor.yml --list > /dev/null
 	ansible-inventory -vv -i inventories/k3s/inventory-piraeus.yml --list > /dev/null
+	ansible-inventory -vv -i inventories/oci/monitoring.yml --list > /dev/null
 	@echo "All checks passed!"
 
 install-requirements:

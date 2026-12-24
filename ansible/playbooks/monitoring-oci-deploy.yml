@@ -1,0 +1,8 @@
+---
+- name: Deploy OCI monitoring stack
+  hosts: oci_monitoring
+  become: true
+  vars:
+    monitoring_oci_mode: deploy
+  roles:
+    - role: monitoring_oci

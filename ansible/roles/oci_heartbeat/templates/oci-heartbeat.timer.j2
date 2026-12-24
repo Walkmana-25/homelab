@@ -1,0 +1,10 @@
+[Unit]
+Description=Run OCI monitoring heartbeat
+
+[Timer]
+OnBootSec=1m
+OnUnitActiveSec={{ oci_heartbeat_interval }}
+Unit=oci-heartbeat.service
+
+[Install]
+WantedBy=timers.target

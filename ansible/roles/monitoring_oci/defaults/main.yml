@@ -1,0 +1,38 @@
+---
+monitoring_oci_app_dir: /opt/monitoring
+monitoring_oci_data_dir: /srv/monitoring
+monitoring_oci_vm_data_dir: /srv/monitoring/vmdata
+monitoring_oci_loki_data_dir: /srv/monitoring/lokidata
+monitoring_oci_loki_uid: "10001"
+monitoring_oci_loki_gid: "10001"
+monitoring_oci_grafana_uid: "472"
+monitoring_oci_grafana_gid: "root"
+monitoring_oci_source_dir: "{{ playbook_dir }}/../../oci/monitoring"
+monitoring_oci_deploy_secrets: false
+monitoring_oci_start_stack: true
+monitoring_oci_install_docker: false
+monitoring_oci_configure_docker_daemon: false
+monitoring_oci_base_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - apache2-utils
+  - mysql-client
+  - chrony
+  - nginx
+  - certbot
+  - python3-certbot-nginx
+  - python3-venv
+monitoring_oci_docker_log_max_size: "10m"
+monitoring_oci_docker_log_max_file: "3"
+monitoring_oci_env: {}
+monitoring_oci_grafana_admin_password: ""
+monitoring_oci_htpasswd_vm_user: vmagent
+monitoring_oci_htpasswd_vm_password: ""
+monitoring_oci_htpasswd_loki_user: fluent-bit
+monitoring_oci_htpasswd_loki_password: ""
+monitoring_oci_htpasswd_owner: root
+monitoring_oci_htpasswd_group: www-data
+monitoring_oci_release_tag: ""
+monitoring_oci_enable_backup_timer: false

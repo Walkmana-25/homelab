@@ -1,0 +1,31 @@
+name: Monitoring OCI CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "oci/monitoring/**"
+      - ".github/workflows/monitoring-ci.yml"
+  pull_request:
+    paths:
+      - "oci/monitoring/**"
+      - ".github/workflows/monitoring-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y yamllint jq
+
+      - name: Validate monitoring OCI configuration
+        run: ./oci/monitoring/ci/validate.sh

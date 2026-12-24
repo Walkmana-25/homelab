@@ -1,0 +1,155 @@
+#!/usr/bin/python3
+"""Post a heartbeat metric to OCI Monitoring."""
+
+import datetime
+import os
+import socket
+import sys
+import urllib.request
+
+try:
+    import oci
+except ImportError:
+    oci = None
+
+
+def env_value(name, default=""):
+    return os.environ.get(name, default).strip()
+
+
+def http_ok(url, timeout):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            return response.status == 200
+    except Exception:
+        return False
+
+
+def tcp_ok(host, port, timeout):
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def build_client(endpoint, auth, region, config_file, config_profile):
+    if auth == "instance_principal":
+        signer = oci.auth.signers.InstancePrincipalsSecurityTokenSigner()
+        return oci.monitoring.MonitoringClient(
+            config={},
+            signer=signer,
+            service_endpoint=endpoint,
+        )
+
+    config = oci.config.from_file(config_file, config_profile)
+    config["region"] = region
+    return oci.monitoring.MonitoringClient(config, service_endpoint=endpoint)
+
+
+def post_heartbeat(
+    auth,
+    region,
+    compartment_ocid,
+    namespace,
+    metric_name,
+    source_label,
+    config_file,
+    config_profile,
+):
+    endpoint = "https://telemetry-ingestion.{0}.oraclecloud.com".format(region)
+    client = build_client(endpoint, auth, region, config_file, config_profile)
+    timestamp = datetime.datetime.now(datetime.timezone.utc)
+    metric_data = oci.monitoring.models.MetricDataDetails(
+        namespace=namespace,
+        compartment_id=compartment_ocid,
+        name=metric_name,
+        dimensions={"source": source_label},
+        datapoints=[
+            oci.monitoring.models.Datapoint(
+                timestamp=timestamp,
+                value=1.0,
+            )
+        ],
+    )
+    request = oci.monitoring.models.PostMetricDataDetails(metric_data=[metric_data])
+    client.post_metric_data(request)
+
+
+def main():
+    if oci is None:
+        print("OCI Python SDK is not installed", file=sys.stderr)
+        return 1
+
+    mode = env_value("OCI_HEARTBEAT_MODE", "homelab")
+    auth = env_value("OCI_HEARTBEAT_AUTH", "api_key")
+    region = env_value("OCI_HEARTBEAT_REGION")
+    compartment_ocid = env_value("OCI_HEARTBEAT_COMPARTMENT_OCID")
+    namespace = env_value("OCI_HEARTBEAT_NAMESPACE", "homelab_monitoring")
+    metric_name = env_value("OCI_HEARTBEAT_METRIC_NAME")
+    source_label = env_value("OCI_HEARTBEAT_SOURCE_LABEL") or socket.gethostname()
+    config_file = env_value("OCI_HEARTBEAT_OCI_CONFIG_FILE", "/etc/oci-heartbeat/config")
+    config_profile = env_value("OCI_HEARTBEAT_OCI_CONFIG_PROFILE", "DEFAULT")
+    grafana_url = env_value("OCI_HEARTBEAT_GRAFANA_URL")
+    vm_url = env_value("OCI_HEARTBEAT_VM_URL")
+    loki_url = env_value("OCI_HEARTBEAT_LOKI_URL")
+    heatwave_host = env_value("OCI_HEARTBEAT_HEATWAVE_HOST")
+
+    try:
+        heatwave_port = int(env_value("OCI_HEARTBEAT_HEATWAVE_PORT", "3306"))
+        timeout = float(env_value("OCI_HEARTBEAT_TIMEOUT_SECONDS", "5"))
+    except ValueError:
+        print("invalid numeric heartbeat setting", file=sys.stderr)
+        return 1
+
+    if mode not in ("homelab", "monitoring_stack"):
+        print("invalid heartbeat mode", file=sys.stderr)
+        return 1
+    if auth not in ("api_key", "instance_principal"):
+        print("invalid heartbeat authentication mode", file=sys.stderr)
+        return 1
+    if not region or not compartment_ocid or not metric_name:
+        print("missing required heartbeat configuration", file=sys.stderr)
+        return 1
+
+    if mode == "monitoring_stack":
+        checks = [
+            ("grafana", http_ok(grafana_url, timeout)),
+            ("victoriametrics", http_ok(vm_url, timeout)),
+            ("loki", http_ok(loki_url, timeout)),
+        ]
+        if heatwave_host:
+            checks.append(("heatwave", tcp_ok(heatwave_host, heatwave_port, timeout)))
+
+        failed_checks = [name for name, passed in checks if not passed]
+        if failed_checks:
+            print(
+                "dependency checks failed: {0}".format(", ".join(failed_checks)),
+                file=sys.stderr,
+            )
+            return 1
+
+    try:
+        post_heartbeat(
+            auth,
+            region,
+            compartment_ocid,
+            namespace,
+            metric_name,
+            source_label,
+            config_file,
+            config_profile,
+        )
+    except Exception as exc:
+        print(
+            "heartbeat post failed: {0}".format(type(exc).__name__),
+            file=sys.stderr,
+        )
+        return 1
+
+    print("heartbeat posted")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

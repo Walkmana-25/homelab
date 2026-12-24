@@ -1,0 +1,11 @@
+---
+# Placeholder inventory for the OCI monitoring host.
+# Concrete SSH hardening and the new GitHub Actions deploy user (sshd,
+# sudoers, forced command, and host key pinning) are a follow-up task that
+# must be completed before enabling production CD.
+oci_monitoring:
+  hosts:
+    oci-monitoring.example.com:
+  vars:
+    ansible_port: 22
+    ansible_user: ubuntu

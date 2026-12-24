@@ -1,0 +1,325 @@
+---
+- name: Create monitoring application directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ monitoring_oci_app_dir }}"
+      mode: "0755"
+    - path: "{{ monitoring_oci_app_dir }}/secrets"
+      mode: "0700"
+    - path: "{{ monitoring_oci_app_dir }}/releases"
+      mode: "0750"
+    - path: "{{ monitoring_oci_app_dir }}/scripts"
+      mode: "0755"
+    - path: "{{ monitoring_oci_app_dir }}/loki"
+      mode: "0755"
+    - path: "{{ monitoring_oci_app_dir }}/victoriametrics"
+      mode: "0755"
+    - path: "{{ monitoring_oci_app_dir }}/grafana"
+      mode: "0755"
+    - path: "{{ monitoring_oci_app_dir }}/systemd"
+      mode: "0755"
+    - path: "{{ monitoring_oci_app_dir }}/nginx"
+      mode: "0755"
+    - path: "{{ monitoring_oci_loki_data_dir }}"
+      owner: "{{ monitoring_oci_loki_uid }}"
+      group: "{{ monitoring_oci_loki_gid }}"
+      mode: "0750"
+
+- name: Copy monitoring Compose files
+  ansible.builtin.copy:
+    src: "{{ monitoring_oci_source_dir }}/{{ item }}"
+    dest: "{{ monitoring_oci_app_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - compose.yaml
+    - .env.example
+    - .env.tpl
+
+- name: Copy monitoring asset directories
+  ansible.builtin.copy:
+    src: "{{ monitoring_oci_source_dir }}/{{ item }}/"
+    dest: "{{ monitoring_oci_app_dir }}/{{ item }}/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - loki
+    - victoriametrics
+    - grafana
+    - nginx
+    - systemd
+
+- name: Copy monitoring helper scripts
+  ansible.builtin.copy:
+    src: "{{ monitoring_oci_source_dir }}/scripts/{{ item }}"
+    dest: "{{ monitoring_oci_app_dir }}/scripts/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - backup-grafana-mysql.sh
+    - verify-phase-b.sh
+
+# .env and secrets are rendered by Ansible at deploy time, not by boot-time
+# systemd ExecStartPre op inject.
+- name: Render monitoring environment file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ monitoring_oci_app_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  when: monitoring_oci_deploy_secrets | bool
+
+- name: Write Grafana admin password secret
+  ansible.builtin.copy:
+    content: "{{ monitoring_oci_grafana_admin_password }}"
+    dest: "{{ monitoring_oci_app_dir }}/secrets/grafana_admin_password"
+    owner: "{{ monitoring_oci_grafana_uid }}"
+    group: "{{ monitoring_oci_grafana_gid }}"
+    mode: "0400"
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_grafana_admin_password | length > 0
+
+- name: Check VM htpasswd file
+  ansible.builtin.stat:
+    path: /etc/nginx/htpasswd-vm
+  register: monitoring_oci_htpasswd_vm_file
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_vm_password | length > 0
+
+- name: Verify existing VM htpasswd credentials
+  ansible.builtin.command:
+    argv:
+      - htpasswd
+      - -v
+      - -i
+      - /etc/nginx/htpasswd-vm
+      - "{{ monitoring_oci_htpasswd_vm_user }}"
+    stdin: "{{ monitoring_oci_htpasswd_vm_password }}"
+  register: monitoring_oci_htpasswd_vm_verify
+  failed_when: false
+  changed_when: false
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_vm_password | length > 0
+    - monitoring_oci_htpasswd_vm_file.stat.exists
+
+- name: Create VM htpasswd file
+  ansible.builtin.command:
+    argv:
+      - htpasswd
+      - -iB
+      - -c
+      - /etc/nginx/htpasswd-vm
+      - "{{ monitoring_oci_htpasswd_vm_user }}"
+    stdin: "{{ monitoring_oci_htpasswd_vm_password }}"
+  changed_when: true
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_vm_password | length > 0
+    - not monitoring_oci_htpasswd_vm_file.stat.exists
+
+- name: Update VM htpasswd credentials
+  ansible.builtin.command:
+    argv:
+      - htpasswd
+      - -iB
+      - /etc/nginx/htpasswd-vm
+      - "{{ monitoring_oci_htpasswd_vm_user }}"
+    stdin: "{{ monitoring_oci_htpasswd_vm_password }}"
+  changed_when: true
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_vm_password | length > 0
+    - monitoring_oci_htpasswd_vm_file.stat.exists
+    - monitoring_oci_htpasswd_vm_verify.rc | default(1) != 0
+
+- name: Set VM htpasswd file permissions
+  ansible.builtin.file:
+    path: /etc/nginx/htpasswd-vm
+    state: file
+    owner: "{{ monitoring_oci_htpasswd_owner }}"
+    group: "{{ monitoring_oci_htpasswd_group }}"
+    mode: "0640"
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_vm_password | length > 0
+
+- name: Check Loki htpasswd file
+  ansible.builtin.stat:
+    path: /etc/nginx/htpasswd-loki
+  register: monitoring_oci_htpasswd_loki_file
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_loki_password | length > 0
+
+- name: Verify existing Loki htpasswd credentials
+  ansible.builtin.command:
+    argv:
+      - htpasswd
+      - -v
+      - -i
+      - /etc/nginx/htpasswd-loki
+      - "{{ monitoring_oci_htpasswd_loki_user }}"
+    stdin: "{{ monitoring_oci_htpasswd_loki_password }}"
+  register: monitoring_oci_htpasswd_loki_verify
+  failed_when: false
+  changed_when: false
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_loki_password | length > 0
+    - monitoring_oci_htpasswd_loki_file.stat.exists
+
+- name: Create Loki htpasswd file
+  ansible.builtin.command:
+    argv:
+      - htpasswd
+      - -iB
+      - -c
+      - /etc/nginx/htpasswd-loki
+      - "{{ monitoring_oci_htpasswd_loki_user }}"
+    stdin: "{{ monitoring_oci_htpasswd_loki_password }}"
+  changed_when: true
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_loki_password | length > 0
+    - not monitoring_oci_htpasswd_loki_file.stat.exists
+
+- name: Update Loki htpasswd credentials
+  ansible.builtin.command:
+    argv:
+      - htpasswd
+      - -iB
+      - /etc/nginx/htpasswd-loki
+      - "{{ monitoring_oci_htpasswd_loki_user }}"
+    stdin: "{{ monitoring_oci_htpasswd_loki_password }}"
+  changed_when: true
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_loki_password | length > 0
+    - monitoring_oci_htpasswd_loki_file.stat.exists
+    - monitoring_oci_htpasswd_loki_verify.rc | default(1) != 0
+
+- name: Set Loki htpasswd file permissions
+  ansible.builtin.file:
+    path: /etc/nginx/htpasswd-loki
+    state: file
+    owner: "{{ monitoring_oci_htpasswd_owner }}"
+    group: "{{ monitoring_oci_htpasswd_group }}"
+    mode: "0640"
+  no_log: true
+  when:
+    - monitoring_oci_deploy_secrets | bool
+    - monitoring_oci_htpasswd_loki_password | length > 0
+
+- name: Install monitoring systemd units
+  ansible.builtin.copy:
+    src: "{{ monitoring_oci_source_dir }}/systemd/{{ item }}"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - monitoring.service
+    - grafana-mysql-backup.service
+    - grafana-mysql-backup.timer
+  notify: Reload systemd
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Build rollback release identifier
+  ansible.builtin.set_fact:
+    monitoring_oci_rollback_release: >-
+      {{ monitoring_oci_release_tag | default('snapshot-' ~ ansible_date_time.epoch, true) }}
+
+- name: Build rollback snapshot filename
+  ansible.builtin.set_fact:
+    monitoring_oci_snapshot_name: >-
+      {{ monitoring_oci_rollback_release | regex_replace('[^A-Za-z0-9_.-]', '-') }}-compose.yaml
+
+- name: Check rendered environment file
+  ansible.builtin.stat:
+    path: "{{ monitoring_oci_app_dir }}/.env"
+  register: monitoring_oci_env_file
+
+- name: Save pre-deploy rollback snapshot
+  ansible.builtin.shell:
+    cmd: >-
+      umask 077 && docker compose config > "{{ monitoring_oci_app_dir }}/releases/{{ monitoring_oci_snapshot_name }}"
+    chdir: "{{ monitoring_oci_app_dir }}"
+  changed_when: true
+  no_log: true
+  when: monitoring_oci_env_file.stat.exists
+
+- name: Enable monitoring service
+  ansible.builtin.systemd_service:
+    name: monitoring.service
+    enabled: true
+  when: monitoring_oci_start_stack | bool
+
+- name: Start monitoring stack
+  ansible.builtin.command:
+    cmd: docker compose up -d --wait --remove-orphans
+    chdir: "{{ monitoring_oci_app_dir }}"
+  changed_when: true
+  when: monitoring_oci_start_stack | bool
+
+- name: Verify VictoriaMetrics health
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8428/health
+    method: GET
+    status_code: 200
+  register: monitoring_oci_victoriametrics_health
+  retries: 12
+  delay: 5
+  until: monitoring_oci_victoriametrics_health.status == 200
+  when: monitoring_oci_start_stack | bool
+
+- name: Verify Loki readiness
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3100/ready
+    method: GET
+    status_code: 200
+  register: monitoring_oci_loki_ready
+  retries: 24
+  delay: 5
+  until: monitoring_oci_loki_ready.status == 200
+  when: monitoring_oci_start_stack | bool
+
+- name: Verify Grafana health
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/health
+    method: GET
+    status_code: 200
+  register: monitoring_oci_grafana_health
+  retries: 18
+  delay: 5
+  until: monitoring_oci_grafana_health.status == 200
+  when: monitoring_oci_start_stack | bool
+
+- name: Configure Grafana MySQL backup timer
+  ansible.builtin.systemd_service:
+    name: grafana-mysql-backup.timer
+    enabled: "{{ monitoring_oci_enable_backup_timer | bool }}"
+    state: "{{ 'started' if monitoring_oci_enable_backup_timer | bool else 'stopped' }}"
