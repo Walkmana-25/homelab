@@ -2,7 +2,7 @@
 
 最終確認: 2026-12-24
 
-ステータス: 実装計画です。クラスタ、OCI、DNS、デプロイ状態は変更していません。このドキュメントは実装前の合意事項と作業順序を記録するものです。
+ステータス: Phase A（リポジトリ実装とローカル検証）完了済みです。クラスタ、OCI、DNS、デプロイ状態は変更していません。このドキュメントは実装前の合意事項と作業順序、および Phase A の実装結果を記録するものです。
 
 関連ドキュメント: [monitoring-stack.ja.md](monitoring-stack.ja.md)
 
@@ -240,8 +240,12 @@ oci/monitoring/
 │   └── dashboards/
 ├── nginx/
 │   └── monitoring.conf.example
+├── scripts/
+│   └── backup-grafana-mysql.sh
 ├── systemd/
-│   └── monitoring.service
+│   ├── monitoring.service
+│   ├── grafana-mysql-backup.service
+│   └── grafana-mysql-backup.timer
 └── ci/
     ├── grafana-provisioning-test.sh
     └── validate.sh
@@ -252,10 +256,17 @@ ansible/
 │       └── monitoring.yml
 ├── playbooks/
 │   ├── monitoring-oci-bootstrap.yml
-│   └── monitoring-oci-deploy.yml
+│   ├── monitoring-oci-deploy.yml
+│   └── oci-heartbeat.yml
 └── roles/
     ├── monitoring_oci/
     └── oci_heartbeat/
+
+.github/
+├── workflows/
+│   ├── monitoring-ci.yml
+│   └── monitoring-deploy.yml   # workflow_dispatch のみ（SSH/ユーザー設計完了までガードで無効）
+└── renovate.json               # docker-compose マネージャーで oci/monitoring/compose.yaml を対象化
 ```
 
 `oci/monitoring/` は Compose とアプリケーション設定の正本です。Ansible はこれらを OCI VM の `/opt/monitoring` に配置し、冪等に適用します。VM 上で設定ファイルを直接編集しません。
@@ -269,10 +280,16 @@ ansible/
 作業:
 
 1. `oci/monitoring/` の Compose と設定ファイルを作成します。
-2. 現在のクラスタ（`monitoring` namespace）で稼働中のイメージ版数を基準に固定バージョンを決めます。2026-12-24 時点の実測値は次のとおりです。
-   - `victoriametrics/victoria-metrics:v1.158.0`（`vmagent`: `victoriametrics/vmagent:v1.158.0`）
-   - `docker.io/grafana/loki:3.7.9`
-   - `docker.io/grafana/grafana:13.3.2-distroless`（Compose で `wget` healthcheck を使う場合は非 distroless の `13.3.2` を採用するか、healthcheck 方法を調整する）
+2. 現在のクラスタ（`monitoring` namespace）で稼働中のイメージ版数と PVC 使用量を基準に固定バージョンを確定しました。2026-12-24 時点の実測値と Compose 採用方針は次のとおりです。
+   - 稼働イメージ / Compose 採用版数・healthcheck 方針:
+     - `victoriametrics/victoria-metrics:v1.158.0`（`-retentionPeriod=180d`、Compose 内 `wget` healthcheck。オンプレ `vmagent`: `victoriametrics/vmagent:v1.158.0`）
+     - `docker.io/grafana/loki:3.7.9`（distroless のため Compose 内 healthcheck なし。systemd `ExecStartPost`・Ansible・第3層 heartbeat から `http://127.0.0.1:3100/ready` を外部確認）
+     - `docker.io/grafana/grafana:13.3.2`（クラスタ稼働版は `13.3.2-distroless`。Compose 内 `wget` healthcheck 対応のため非 distroless を採用）
+     - `quay.io/prometheus/node-exporter:v1.13.1`（Compose 内 `wget` healthcheck）
+   - PVC 実使用量（2026-12-24 時点）:
+     - `vmsingle-victoria-metrics-k8s-stack`（40Gi NFS PVC）: `vm_data_size_bytes` 合計 約 21.8 GiB
+     - `storage-loki-0`（実 PVC 32Gi / manifest 64Gi NFS）: 256Gi NFS プール共有使用量 52.2 GiB
+     - `grafana`（1Gi `ssd` PVC）: 約 70.5 MiB
 3. 既存 Grafana dashboard と alert rules を provisioning 形式へ移します。dashboard は次の 3 系統を移行対象とします。
    - Git 内カスタム ConfigMap（`argocd/k3s/apps/infrastructure/victoria-metrics/*-dashboard.yaml`）
    - `victoria-metrics-k8s-stack` chart の `defaultDashboardsEnabled: true` で生成されるデフォルトダッシュボード
@@ -526,7 +543,6 @@ docker run --rm \
 ## 未決定事項
 
 - SSH hardening と新規 deploy ユーザーの具体実装（接続方式は SSH、GitHub Actions 用に新規ユーザーを作成する方針まで確定。`sshd` / sudoers / forced command / host key pinning は後続タスク）
-- Grafana Compose 用イメージで `13.3.2-distroless` を維持して healthcheck を変更するか、非 distroless の `13.3.2` を使うか
 
 ## 実装開始時の最初の作業
 
