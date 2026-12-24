@@ -6,6 +6,14 @@
 
 English version: [monitoring-stack.md](monitoring-stack.md)
 
+> [!NOTE]
+> 本ドキュメントは初期設計を含む参考資料です。実装の正本は [monitoring-stack-implementation.ja.md](monitoring-stack-implementation.ja.md) を参照してください。以下の点は正本側で上書き済みです。
+> - Loki のオブジェクトストレージ: Backblaze B2 → OCI Object Storage（Loki 保持 90日 / 安全網 Lifecycle 120日）
+> - Grafana の設定 DB: SQLite → OCI HeatWave MySQL Always Free（日次 `mysqldump` を 30日保持）
+> - シークレット展開: 起動時 `systemd ExecStartPre` の `op inject` → Ansible デプロイ時に生成・配置
+> - OCI Notifications: email subscription 設定済み、absence alarm は既存設定済み
+> - オンプレ `vmsingle`: 14日保持のローカルバッファとして維持（Headlamp 依存満たす）
+
 ## スコープ
 
 ホームラボの監視スタックのうち、保存・可視化層をオンプレミスの k3s クラスタから、Docker Compose を実行する単一の Oracle Cloud Infrastructure (OCI) 仮想マシンへ移行します。
@@ -38,7 +46,7 @@ English version: [monitoring-stack.md](monitoring-stack.md)
 | --- | --- | --- |
 | メトリクス保存 | VictoriaMetrics `vmsingle`、180日保持、40Gi NFS PVC | `argocd/k3s/apps/infrastructure/victoria-metrics/application.yaml` |
 | メトリクス収集 | `vmagent`、60秒スクレイプ、VM は Technitium HTTP SD | 同上、`technitium-sd/` |
-| 可視化 | `grafana-community` Helm repository の Grafana chart 11.3.4（Grafana 12.4.1）、SQLite WAL モードとクエリリトライ、1Gi `ssd` PVC、Cloudflare Tunnel | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
+| 可視化 | `grafana-community` Helm repository の Grafana chart 14.7.1（Grafana 13.3.2-distroless）、SQLite WAL モードとクエリリトライ、1Gi `ssd` PVC、Cloudflare Tunnel | `argocd/k3s/apps/infrastructure/grafana/application.yaml` |
 | データソース | クラスタ内の `vmsingle` / `loki` Service | 同上 |
 | アラート | Grafana アラート、Discord コンタクトポイント、ConfigMap から provisioning | 同上、`grafana/alert-rules/` |
 | ログ保存 | Loki モノリシック、filesystem、6ヶ月保持、64Gi NFS PVC | `argocd/k3s/apps/infrastructure/loki/application.yaml` |
@@ -388,27 +396,25 @@ sudo nginx -t && sudo systemctl reload nginx
 
 ### オンプレミス側のリモートライト
 
-`argocd/k3s/apps/infrastructure/victoria-metrics/application.yaml` の `vmagent` に `remoteWrite` を追加します。
+`argocd/k3s/apps/infrastructure/victoria-metrics/application.yaml` で `vmsingle.enabled: true` のまま外部宛先を追加するため、`vmagent.additionalRemoteWrites` を使います（`victoria-metrics-k8s-stack` `0.100.1` の `helm template` で内部 `vmsingle` 向け URL と並存することを確認済み）。`VMAgent` CRD には Prometheus の `queueConfig` はないため、並列数・ディスクバッファ上限は `vmagent.spec.remoteWriteSettings` で設定します。
 
 ```yaml
 vmagent:
   spec:
-    remoteWrite:
-      - url: https://vm-ingest.lapis-dev.work/api/v1/write
-        basicAuth:
-          username:
-            name: vmagent-remote-write
-            key: username
-          password:
-            name: vmagent-remote-write
-            key: password
-        queueConfig:
-          capacity: 2500
-          maxShards: 30
-          maxSamplesPerSend: 10000
-          batchSendDeadline: 5s
-        tlsConfig:
-          insecureSkipVerify: false
+    remoteWriteSettings:
+      maxDiskUsagePerURL: "2Gi"
+      queues: 16
+  additionalRemoteWrites:
+    - url: https://vm-ingest.lapis-dev.work/api/v1/write
+      basicAuth:
+        username:
+          name: vmagent-remote-write
+          key: username
+        password:
+          name: vmagent-remote-write
+          key: password
+      tlsConfig:
+        insecureSkipVerify: false
 ```
 
 検証期間中はオンプレミスの `vmsingle` を動かし続けます。ロールバック先であり、短期的なローカルバッファでもあります。OCI の短い障害で収集が止まらないよう、`vmagent` のリモートライトにディスクバッファを設定します。
