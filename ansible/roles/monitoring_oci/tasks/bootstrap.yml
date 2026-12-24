@@ -73,8 +73,8 @@
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    owner: root
-    group: root
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
     mode: "{{ item.mode }}"
   loop:
     - path: "{{ monitoring_oci_app_dir }}"
@@ -90,4 +90,6 @@
     - path: "{{ monitoring_oci_vm_data_dir }}"
       mode: "0755"
     - path: "{{ monitoring_oci_loki_data_dir }}"
-      mode: "0755"
+      owner: "{{ monitoring_oci_loki_uid }}"
+      group: "{{ monitoring_oci_loki_gid }}"
+      mode: "0750"

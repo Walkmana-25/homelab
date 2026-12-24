@@ -1,5 +1,5 @@
 # Example nginx configuration for the OCI monitoring host.
-# Replace the example.com hostnames and certificate paths with the real values
+# Adjust the hostnames and certificate paths to match the issued certificates
 # before installing this file into nginx.
 
 map $http_upgrade $connection_upgrade {
@@ -9,7 +9,7 @@ map $http_upgrade $connection_upgrade {
 
 server {
   listen 80;
-  server_name grafana.example.com vm-ingest.example.com loki-ingest.example.com;
+  server_name grafana.lapis-dev.work vm-ingest.lapis-dev.work loki-ingest.lapis-dev.work;
 
   location ^~ /.well-known/acme-challenge/ {
     root /var/www/certbot;
@@ -24,11 +24,11 @@ server {
 server {
   listen 443 ssl;
   http2 on;
-  server_name grafana.example.com;
+  server_name grafana.lapis-dev.work;
 
-  # Replace these paths with the certificate issued for grafana.example.com.
-  ssl_certificate /etc/letsencrypt/live/grafana.example.com/fullchain.pem;
-  ssl_certificate_key /etc/letsencrypt/live/grafana.example.com/privkey.pem;
+  # Adjust these paths to match the certificate issued for grafana.lapis-dev.work.
+  ssl_certificate /etc/letsencrypt/live/grafana.lapis-dev.work/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/grafana.lapis-dev.work/privkey.pem;
 
   # Grafana uses its own login page only. Do not add nginx Basic Auth or OAuth here.
   location / {
@@ -49,11 +49,11 @@ server {
 server {
   listen 443 ssl;
   http2 on;
-  server_name vm-ingest.example.com;
+  server_name vm-ingest.lapis-dev.work;
 
-  # Replace these paths with the certificate issued for vm-ingest.example.com.
-  ssl_certificate /etc/letsencrypt/live/vm-ingest.example.com/fullchain.pem;
-  ssl_certificate_key /etc/letsencrypt/live/vm-ingest.example.com/privkey.pem;
+  # Adjust these paths to match the certificate issued for vm-ingest.lapis-dev.work.
+  ssl_certificate /etc/letsencrypt/live/vm-ingest.lapis-dev.work/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/vm-ingest.lapis-dev.work/privkey.pem;
 
   client_max_body_size 16m;
 
@@ -80,11 +80,11 @@ server {
 server {
   listen 443 ssl;
   http2 on;
-  server_name loki-ingest.example.com;
+  server_name loki-ingest.lapis-dev.work;
 
-  # Replace these paths with the certificate issued for loki-ingest.example.com.
-  ssl_certificate /etc/letsencrypt/live/loki-ingest.example.com/fullchain.pem;
-  ssl_certificate_key /etc/letsencrypt/live/loki-ingest.example.com/privkey.pem;
+  # Adjust these paths to match the certificate issued for loki-ingest.lapis-dev.work.
+  ssl_certificate /etc/letsencrypt/live/loki-ingest.lapis-dev.work/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/loki-ingest.lapis-dev.work/privkey.pem;
 
   client_max_body_size 16m;
 

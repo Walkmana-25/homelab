@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 
 ENV_FILE="${ENV_FILE:-/opt/monitoring/.env}"
+OCI_CLI_BIN="${OCI_CLI_BIN:-oci}"
 
 set -a
 # shellcheck source=/dev/null
@@ -29,6 +30,7 @@ trap 'rm -f -- "${tmpfile}"' EXIT
 
 MYSQL_PWD="${GF_DATABASE_PASSWORD}" mysqldump \
   --single-transaction \
+  --no-tablespaces \
   --set-gtid-purged=OFF \
   --host="${db_host}" \
   --port="${db_port}" \
@@ -37,7 +39,7 @@ MYSQL_PWD="${GF_DATABASE_PASSWORD}" mysqldump \
   "${GF_DATABASE_NAME}" | gzip -c > "${tmpfile}"
 
 # The backup bucket Lifecycle rule enforces the 30-day retention period.
-oci os object put \
+"${OCI_CLI_BIN}" os object put \
   --auth instance_principal \
   --bucket-name "${OCI_BACKUP_BUCKET}" \
   --name "${OCI_BACKUP_PREFIX}/$(date -u +%Y-%m-%d).sql.gz" \

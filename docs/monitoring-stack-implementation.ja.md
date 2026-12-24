@@ -193,8 +193,9 @@ https://<namespace>.compat.objectstorage.<region>.oraclecloud.com
   - 自動バックアップ保持1日
   - manual backup / point-in-time recovery なし
   - SLA なし
-- Grafana には `GF_DATABASE_TYPE=mysql`、`GF_DATABASE_HOST`、`GF_DATABASE_NAME`、`GF_DATABASE_USER`、`GF_DATABASE_PASSWORD`、および HeatWave の TLS 必須要件に合わせた `GF_DATABASE_SSL_MODE` を設定します。
-- 上記制約があるため、日次の logical backup を必須とします。監視 VM 上の systemd timer で日次 1回（例: UTC 18:30 / JST 03:30）に `mysqldump --single-transaction --set-gtid-purged=OFF` を gzip 圧縮して取得し、instance principal を使って Loki とは別の Object Storage bucket または prefix（例: `backups/grafana-mysql/YYYY-MM-DD.sql.gz`）に保存します。保持期間は 30日（Lifecycle ルールで自動削除）とし、Loki data の Lifecycle とは混ぜません。
+- Grafana には `GF_DATABASE_TYPE=mysql`、`GF_DATABASE_HOST`、`GF_DATABASE_NAME`、`GF_DATABASE_USER`、`GF_DATABASE_PASSWORD`、および HeatWave の既定自己署名 CA 要件に合わせた `GF_DATABASE_SSL_MODE=skip-verify`（通信は TLS 暗号化）を設定します。
+- 上記制約があるため、日次の logical backup を必須とします。監視 VM 上の systemd timer で日次 1回（例: UTC 18:30 / JST 03:30）に `mysqldump --single-transaction --no-tablespaces --set-gtid-purged=OFF` を gzip 圧縮して取得し、instance principal を使って Loki とは別の Object Storage bucket（例: prefix `backups/grafana-mysql/YYYY-MM-DD.sql.gz`）に保存します。保持期間は 30日（Lifecycle ルールで自動削除）とし、Loki data の Lifecycle とは混ぜません。
+- Ubuntu 24.04 には `oci-cli` / `python3-oci` の apt パッケージが無いため、監視 VM 上に `/opt/oci-cli` Python venv を作成して `oci-cli`（Python `oci` SDK 同梱）を導入し、`/usr/local/bin/oci` へ symlink します（`oci_heartbeat` は `oci_heartbeat_python_bin: "/opt/oci-cli/bin/python3"` で参照）。
 - Grafana の dashboard、アラートルール、データソース、コンタクトポイントはファイルベース provisioning とし、UI 編集を運用上の正本にしません。
 - HeatWave の自動アップグレード後に Grafana が起動し、alert rule を読み込めることを smoke test で確認します。
 
@@ -340,28 +341,28 @@ ansible/
 
 ### Phase B: OCI リソース準備
 
-目的: アプリケーションを置く前に OCI 側の依存関係を作ります。
+目的: アプリケーションを置く前に OCI 側の依存関係を作ります。具体的な手順とコピペ用 SQL / IAM ポリシーは [monitoring-phase-b-runbook.ja.md](monitoring-phase-b-runbook.ja.md) を参照してください。
 
 作業:
 
 1. OCI home region、VCN、public subnet、private subnet、NSG を確認します。
 2. HeatWave Always Free DB system を private subnet に作成します。
 3. Grafana 用 database / user を作成します。
-4. Object Storage bucket を作成します。
-5. Customer Secret Key、専用ユーザー、IAM policy を作成します。
-6. OCI Notifications topic を作成します。
-7. Discord Slack 互換 endpoint を登録できるか検証します。失敗した場合は email subscription を作ります。
-8. absence alarm を作成します。
-9. DNS レコードが OCI public IP を指していることを確認します。
-10. 監視 VM の Docker / nginx / certbot / chrony / systemd 前提を整えます。
+4. Object Storage bucket を 2 つ（Loki 用・Grafana バックアップ用）作成し、それぞれの Lifecycle を設定します。
+5. Customer Secret Key、専用ユーザー、IAM policy、および監視 VM 用 Dynamic Group / Instance Principal ポリシーを作成します。
+6. 既存の OCI Notifications topic（email subscription 設定済み）が Active でテスト通知を受け取れることを確認します。
+7. 既存の absence alarm の compartment OCID、metric namespace（`homelab_monitoring` 候補）、metric name、Notification topic との整合を確認します。
+8. DNS レコード（`grafana.lapis-dev.work`、`vm-ingest.lapis-dev.work`、`loki-ingest.lapis-dev.work`）が OCI public IP を指していることを確認します（Cloudflare DNS 利用時は DNS only 推奨）。
+9. 監視 VM のディスク容量・`/srv/monitoring/lokidata`（UID `10001:10001`）・手動 zram（2〜3 GB、`lz4`）・`/opt/oci-cli` venv・Docker / nginx / certbot / chrony / systemd 前提を整えます。
+10. [verify-phase-b.sh](../oci/monitoring/scripts/verify-phase-b.sh) を監視 VM 上で実行し、ホスト前提・DNS・HeatWave・Object Storage 疎通を確認します。
 
 完了条件:
 
-- 監視 VM から HeatWave へ TCP 3306 で接続できる
-- Object Storage にテスト object を書き込み、読み取り、削除できる（Loki 固定イメージからの S3 互換書き込み・読み取り・compactor 削除は Phase B または Phase C で確認する）
-- Notifications topic へテスト通知を送れる
-- absence alarm が作成済みである
+- 監視 VM から HeatWave へ TCP 3306 で接続でき、`mysqldump --no-tablespaces` が通る
+- Object Storage（Loki bucket）にテスト object を書き込み、読み取り、削除できる（Loki 固定イメージからの S3 互換書き込み・読み取り・compactor 削除は Phase C で確認する）
+- 既存 Notifications topic（email）と absence alarm の整合確認が完了している
 - DNS と certbot HTTP-01 の前提が成立している
+- `verify-phase-b.sh` で `FAIL=0` である
 
 ### Phase C: 空スタック起動
 

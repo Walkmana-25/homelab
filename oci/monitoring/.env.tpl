@@ -1,10 +1,10 @@
-GRAFANA_ROOT_URL=https://grafana.example.com
+GRAFANA_ROOT_URL=https://grafana.lapis-dev.work
 GRAFANA_ADMIN_USER=admin
 GF_DATABASE_HOST=mysql.example.internal:3306
 GF_DATABASE_NAME=grafana
 GF_DATABASE_USER=grafana
 GF_DATABASE_PASSWORD=op://Homelab/grafana-database/password
-GF_DATABASE_SSL_MODE=true
+GF_DATABASE_SSL_MODE=skip-verify
 DISCORD_WEBHOOK_URL=op://Homelab/discord-alerts-webhook/url
 OCI_S3_ENDPOINT=https://example-namespace.compat.objectstorage.ap-tokyo-1.oraclecloud.com
 OCI_REGION=ap-tokyo-1

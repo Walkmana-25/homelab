@@ -3,8 +3,8 @@
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    owner: root
-    group: root
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
     mode: "{{ item.mode }}"
   loop:
     - path: "{{ monitoring_oci_app_dir }}"
@@ -25,6 +25,10 @@
       mode: "0755"
     - path: "{{ monitoring_oci_app_dir }}/nginx"
       mode: "0755"
+    - path: "{{ monitoring_oci_loki_data_dir }}"
+      owner: "{{ monitoring_oci_loki_uid }}"
+      group: "{{ monitoring_oci_loki_gid }}"
+      mode: "0750"
 
 - name: Copy monitoring Compose files
   ansible.builtin.copy:
@@ -53,13 +57,16 @@
     - nginx
     - systemd
 
-- name: Copy Grafana backup script
+- name: Copy monitoring helper scripts
   ansible.builtin.copy:
-    src: "{{ monitoring_oci_source_dir }}/scripts/backup-grafana-mysql.sh"
-    dest: "{{ monitoring_oci_app_dir }}/scripts/backup-grafana-mysql.sh"
+    src: "{{ monitoring_oci_source_dir }}/scripts/{{ item }}"
+    dest: "{{ monitoring_oci_app_dir }}/scripts/{{ item }}"
     owner: root
     group: root
     mode: "0755"
+  loop:
+    - backup-grafana-mysql.sh
+    - verify-phase-b.sh
 
 # .env and secrets are rendered by Ansible at deploy time, not by boot-time
 # systemd ExecStartPre op inject.
@@ -77,9 +84,9 @@
   ansible.builtin.copy:
     content: "{{ monitoring_oci_grafana_admin_password }}"
     dest: "{{ monitoring_oci_app_dir }}/secrets/grafana_admin_password"
-    owner: root
-    group: root
-    mode: "0600"
+    owner: "{{ monitoring_oci_grafana_uid }}"
+    group: "{{ monitoring_oci_grafana_gid }}"
+    mode: "0400"
   no_log: true
   when:
     - monitoring_oci_deploy_secrets | bool

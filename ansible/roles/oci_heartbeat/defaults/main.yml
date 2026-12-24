@@ -10,6 +10,7 @@ oci_heartbeat_source_label: "{{ inventory_hostname }}"
 oci_heartbeat_interval: "1m"
 oci_heartbeat_oci_config_file: "/etc/oci-heartbeat/config"
 oci_heartbeat_oci_config_profile: "DEFAULT"
+oci_heartbeat_python_bin: "/usr/bin/python3"
 oci_heartbeat_grafana_url: http://127.0.0.1:3000/api/health
 oci_heartbeat_vm_url: http://127.0.0.1:8428/health
 oci_heartbeat_loki_url: http://127.0.0.1:3100/ready
