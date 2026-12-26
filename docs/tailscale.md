@@ -67,6 +67,7 @@ Before the operator can join the tailnet:
 | Service | Tailnet address | Manifest |
 | --- | --- | --- |
 | LiteLLM | `https://litellm.taild7790b.ts.net` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
+| MeTube | `https://metube.taild7790b.ts.net` | `k8s/apps/metube/tailscale-ingress.yaml` |
 
 ## Exposing a workload to the tailnet
 

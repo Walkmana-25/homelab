@@ -1,0 +1,30 @@
+---
+# Exposes MeTube to the tailnet through the Tailscale Kubernetes Operator.
+# The operator assigns MagicDNS name metube.<tailnet>.ts.net and a
+# Let's Encrypt certificate automatically; traffic is HA via the shared
+# "ingress" ProxyGroup (argocd/k3s/apps/infrastructure/tailscale,
+# docs/tailscale.md). The existing cloudflare-tunnel ingress (ingress.yaml)
+# is intentionally kept alongside this tailnet ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: metube-tailnet
+  labels:
+    app.kubernetes.io/name: metube
+  annotations:
+    tailscale.com/proxy-group: ingress
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - metube
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: metube
+                port:
+                  number: 8081
