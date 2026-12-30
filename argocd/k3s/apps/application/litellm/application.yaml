@@ -82,9 +82,9 @@ spec:
           # ── External origin ──────────────────────────────────
           # Use the Tailscale address as LiteLLM's canonical/default origin.
           # litellm.lapis-dev.work is API-only; nginx in front of this Service
-          # applies its path allowlist based on the original Host header. TLS
-          # terminates at the Tailscale proxy; this pod receives HTTP. Full
-          # origin only: no trailing slash, no path.
+          # applies its path allowlist using the original X-Forwarded-Host.
+          # TLS terminates at the Tailscale proxy; this pod receives HTTP.
+          # Full origin only: no trailing slash, no path.
           extraEnvMap:
             PROXY_BASE_URL: https://litellm.taild7790b.ts.net
             PYTHONPATH: /app/config
