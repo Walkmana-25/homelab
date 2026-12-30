@@ -6,7 +6,8 @@
 # docs/tailscale.md). It routes through litellm-api-proxy: the proxy restricts
 # litellm.lapis-dev.work to API paths while the tailnet hostname retains full UI
 # access. The external proxy sets Host to the tailnet hostname and preserves the
-# original public hostname in X-Forwarded-Host.
+# original public hostname in X-LiteLLM-Original-Host because Tailscale rewrites
+# X-Forwarded-Host.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
