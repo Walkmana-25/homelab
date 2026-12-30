@@ -1,12 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-configMapGenerator:
-  - name: litellm-api-proxy
-    namespace: litellm
-    files:
-      - default.conf=api-proxy.conf
-
 resources:
   - namespace.yaml
   - credentials.yaml
@@ -15,6 +9,5 @@ resources:
   - model-sync.yaml
   - postgres.yaml
   - redis.yaml
-  - api-proxy.yaml
   - tailscale-ingress.yaml
   - application.yaml

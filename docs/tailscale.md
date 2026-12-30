@@ -70,14 +70,30 @@ Before the operator can join the tailnet:
 | MeTube | `https://metube.taild7790b.ts.net` | `tag:k8s` | `k8s/apps/metube/tailscale-ingress.yaml` |
 
 LiteLLM uses its tailnet address as the configured default origin
-(`PROXY_BASE_URL`). The Tailscale Ingress routes through an NGINX proxy before
-the LiteLLM Service. The external proxy sets `Host` to the tailnet hostname and
-carries the original hostname in `X-LiteLLM-Original-Host`; Tailscale rewrites
-`X-Forwarded-Host`. Configure the external NGINX server with
-`proxy_set_header X-LiteLLM-Original-Host $host;`. Requests with
-`X-LiteLLM-Original-Host: litellm.lapis-dev.work` may access only `/`, `/v1`
-and its subpaths, and `/mcp` and its subpaths; all other paths return 403. The
-tailnet hostname keeps access to the full LiteLLM UI.
+(`PROXY_BASE_URL`). The Tailscale Ingress routes directly to the LiteLLM
+Service, so tailnet users retain full UI access. Access through
+`litellm.lapis-dev.work` is proxied over the tailnet by an external NGINX
+instance managed outside this repository. That external server must allow only
+`/`, `/v1` and its subpaths, and `/mcp` and its subpaths; all other paths must
+return 403.
+
+For the external NGINX server, define this `map` in the `http` context:
+
+```nginx
+map $uri $litellm_api_path_allowed {
+    default 0;
+    / 1;
+    ~^/(v1|mcp)(/|$) 1;
+}
+```
+
+Then add this guard inside the `server` block for `litellm.lapis-dev.work`:
+
+```nginx
+if ($litellm_api_path_allowed = 0) {
+    return 403;
+}
+```
 
 For HA ingress through a `ProxyGroup`, the operator creates a Tailscale Service (`svc:<host>`) per `Ingress` and tags it `tag:k8s` by default. The `tailscale.com/tags` annotation on the `Ingress` replaces the default tags, so list every tag the service needs explicitly (LiteLLM uses `tag:k8s,tag:vm` to keep the default `tag:k8s` and add `tag:vm`). The operator's OAuth client must be a `tagOwner` of every tag used (for example `"tag:vm": ["tag:k8s-operator"]` in `tagOwners`). A service tag also needs the `ProxyGroup` tag in `autoApprovers.services` (for example `"tag:vm": ["tag:k8s"]`), and grants can target either `svc:<name>` or the shared tag. The operator applies tags when the Tailscale Service is first created; if you change the annotation on an existing `Ingress`, recreate it (or the Tailscale Service) for the new tags to take effect.
 

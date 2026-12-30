@@ -81,8 +81,8 @@ spec:
             enabled: false
           # ── External origin ──────────────────────────────────
           # Use the Tailscale address as LiteLLM's canonical/default origin.
-          # litellm.lapis-dev.work is API-only; nginx in front of this Service
-          # applies its path allowlist using X-LiteLLM-Original-Host.
+          # Access to litellm.lapis-dev.work is restricted by the external
+          # reverse proxy, which is managed outside this repository.
           # TLS terminates at the Tailscale proxy; this pod receives HTTP.
           # Full origin only: no trailing slash, no path.
           extraEnvMap:
