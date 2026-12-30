@@ -8,5 +8,6 @@ resources:
   - search-mcp.yaml
   - model-sync.yaml
   - postgres.yaml
+  - redis.yaml
   - tailscale-ingress.yaml
   - application.yaml
