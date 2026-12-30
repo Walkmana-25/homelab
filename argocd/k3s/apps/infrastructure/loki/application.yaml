@@ -16,7 +16,7 @@ spec:
   source:
     repoURL: https://grafana-community.github.io/helm-charts
     chart: loki
-    targetRevision: 21.6.7
+    targetRevision: 22.8.1
     helm:
       values: |
         fullnameOverride: "loki"
@@ -119,16 +119,8 @@ spec:
         test:
           enabled: false
 
-        # Disable minio
-        minio:
-          enabled: false
-
         # Disable rollout operator
         rollout_operator:
-          enabled: false
-
-        # Disable enterprise features
-        enterprise:
           enabled: false
   destination:
     server: https://kubernetes.default.svc
