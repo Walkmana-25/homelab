@@ -80,13 +80,13 @@ spec:
           hpa:
             enabled: false
           # ── External origin ──────────────────────────────────
-          # Public origin is litellm.lapis-dev.work, reached through an external
-          # proxy that forwards over the tailnet (tailscale-ingress.yaml);
-          # tailnet devices can also use https://litellm.taild7790b.ts.net
-          # directly. TLS terminates in front of the proxy pod, which only ever
-          # sees http. Full origin only: no trailing slash, no path.
+          # Use the Tailscale address as LiteLLM's canonical/default origin.
+          # litellm.lapis-dev.work is API-only; nginx in front of this Service
+          # applies its path allowlist based on the original Host header. TLS
+          # terminates at the Tailscale proxy; this pod receives HTTP. Full
+          # origin only: no trailing slash, no path.
           extraEnvMap:
-            PROXY_BASE_URL: https://litellm.lapis-dev.work
+            PROXY_BASE_URL: https://litellm.taild7790b.ts.net
             PYTHONPATH: /app/config
           envSecrets:
             - litellm-env

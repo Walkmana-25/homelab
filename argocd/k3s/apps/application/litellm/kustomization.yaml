@@ -9,5 +9,6 @@ resources:
   - model-sync.yaml
   - postgres.yaml
   - redis.yaml
+  - api-proxy.yaml
   - tailscale-ingress.yaml
   - application.yaml
