@@ -28,7 +28,10 @@ spec:
         image:
           repository: ghcr.io/berriai/litellm
           pullPolicy: IfNotPresent
-          tag: ""
+          # Pin container image above Helm chart 1.110.4 to pick up the Prisma
+          # GraphQL query injection fix (fixed in 1.112.8 / 1.113.6 / 1.114.0+).
+          # Reset to "" once litellm-helm publishes a matching chart version.
+          tag: "1.116.0"
 
         # ── External origin ────────────────────────────────────
         # Public origin is litellm.lapis-dev.work, reached through an external
