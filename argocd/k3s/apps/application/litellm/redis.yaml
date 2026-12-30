@@ -83,3 +83,23 @@ spec:
       port: 6379
       targetPort: redis
       protocol: TCP
+---
+# Compatibility alias for the encrypted LiteLLM_CacheConfig row stored in DB
+# pointing at the former bundled chart's litellm-redis-master Service name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm-redis-master
+  namespace: litellm
+  labels:
+    app.kubernetes.io/name: litellm-redis
+    app.kubernetes.io/component: cache
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: litellm-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+      protocol: TCP
