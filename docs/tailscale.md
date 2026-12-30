@@ -1,6 +1,6 @@
 # Tailscale Kubernetes Operator
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-30
 
 The cluster runs the [Tailscale Kubernetes Operator](https://tailscale.com/docs/kubernetes-operator) so workloads can be exposed to the tailnet privately, without touching the public Cloudflare Tunnel ingress (`*.lapis-dev.work`).
 
@@ -64,10 +64,12 @@ Before the operator can join the tailnet:
 
 ## Exposed services
 
-| Service | Tailnet address | Manifest |
-| --- | --- | --- |
-| LiteLLM | `https://litellm.taild7790b.ts.net` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
-| MeTube | `https://metube.taild7790b.ts.net` | `k8s/apps/metube/tailscale-ingress.yaml` |
+| Service | Tailnet address | Tailscale Service tags | Manifest |
+| --- | --- | --- | --- |
+| LiteLLM | `https://litellm.taild7790b.ts.net` | `tag:k8s`, `tag:vm` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
+| MeTube | `https://metube.taild7790b.ts.net` | `tag:k8s` | `k8s/apps/metube/tailscale-ingress.yaml` |
+
+For HA ingress through a `ProxyGroup`, the operator creates a Tailscale Service (`svc:<host>`) per `Ingress` and tags it `tag:k8s` by default. The `tailscale.com/tags` annotation on the `Ingress` replaces the default tags, so list every tag the service needs explicitly (LiteLLM uses `tag:k8s,tag:vm` to keep the default `tag:k8s` and add `tag:vm`). The operator's OAuth client must be a `tagOwner` of every tag used (for example `"tag:vm": ["tag:k8s-operator"]` in `tagOwners`). A service tag also needs the `ProxyGroup` tag in `autoApprovers.services` (for example `"tag:vm": ["tag:k8s"]`), and grants can target either `svc:<name>` or the shared tag. The operator applies tags when the Tailscale Service is first created; if you change the annotation on an existing `Ingress`, recreate it (or the Tailscale Service) for the new tags to take effect.
 
 ## Exposing a workload to the tailnet
 
