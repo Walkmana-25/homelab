@@ -68,6 +68,7 @@ Before the operator can join the tailnet:
 | --- | --- | --- | --- |
 | LiteLLM | `https://litellm.taild7790b.ts.net` | `tag:k8s`, `tag:vm` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
 | MeTube | `https://metube.taild7790b.ts.net` | `tag:k8s` | `k8s/apps/metube/tailscale-ingress.yaml` |
+| RustXNG | `https://rustxng.taild7790b.ts.net` | `tag:k8s`, `tag:vm` | `k8s/apps/rustxng/tailscale-ingress.yaml` |
 
 LiteLLM uses its tailnet address as the configured default origin
 (`PROXY_BASE_URL`). The Tailscale Ingress routes directly to the LiteLLM

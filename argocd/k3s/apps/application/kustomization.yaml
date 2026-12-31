@@ -10,6 +10,7 @@ resources:
   - litellm
   - mcp-proxy
   - metube
+  - rustxng
   - searxng-mcp
   - searxng
   - searxng-image-updater

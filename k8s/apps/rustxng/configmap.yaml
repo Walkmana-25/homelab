@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rustxng-settings
+  labels:
+    app.kubernetes.io/name: rustxng
+data:
+  settings.toml: |
+    # Minimal overrides laid over the built-in RustXNG defaults.
+    [search]
+    local_index_path = "/var/lib/rustxng/index-docs"
+
+    [mcp]
+    http = false
