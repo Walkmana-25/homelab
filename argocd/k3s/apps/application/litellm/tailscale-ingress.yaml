@@ -12,7 +12,7 @@ metadata:
   namespace: litellm
   annotations:
     tailscale.com/proxy-group: ingress
-    tailscale.com/tags: "tag:k8s,tag:vm"
+    tailscale.com/tags: "tag:k8s,tag:vm,tag:svc"
 spec:
   ingressClassName: tailscale
   tls:

@@ -1,6 +1,6 @@
 # Tailscale Kubernetes Operator
 
-Last reviewed: 2026-12-30
+Last reviewed: 2026-12-31
 
 The cluster runs the [Tailscale Kubernetes Operator](https://tailscale.com/docs/kubernetes-operator) so workloads can be exposed to the tailnet privately, without touching the public Cloudflare Tunnel ingress (`*.lapis-dev.work`).
 
@@ -66,9 +66,9 @@ Before the operator can join the tailnet:
 
 | Service | Tailnet address | Tailscale Service tags | Manifest |
 | --- | --- | --- | --- |
-| LiteLLM | `https://litellm.taild7790b.ts.net` | `tag:k8s`, `tag:vm` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
-| MeTube | `https://metube.taild7790b.ts.net` | `tag:k8s` | `k8s/apps/metube/tailscale-ingress.yaml` |
-| RustXNG | `https://rustxng.taild7790b.ts.net` | `tag:k8s`, `tag:vm` | `k8s/apps/rustxng/tailscale-ingress.yaml` |
+| LiteLLM | `https://litellm.taild7790b.ts.net` | `tag:k8s`, `tag:vm`, `tag:svc` | `argocd/k3s/apps/application/litellm/tailscale-ingress.yaml` |
+| MeTube | `https://metube.taild7790b.ts.net` | `tag:k8s`, `tag:svc` | `k8s/apps/metube/tailscale-ingress.yaml` |
+| RustXNG | `https://rustxng.taild7790b.ts.net` | `tag:k8s`, `tag:vm`, `tag:svc` | `k8s/apps/rustxng/tailscale-ingress.yaml` |
 
 LiteLLM uses its tailnet address as the configured default origin
 (`PROXY_BASE_URL`). The Tailscale Ingress routes directly to the LiteLLM

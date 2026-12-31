@@ -13,6 +13,7 @@ metadata:
     app.kubernetes.io/name: metube
   annotations:
     tailscale.com/proxy-group: ingress
+    tailscale.com/tags: "tag:k8s,tag:svc"
 spec:
   ingressClassName: tailscale
   tls:
