@@ -169,13 +169,8 @@ spec:
                 user_url_allowed_hosts:
                   - litellm.litellm.svc.cluster.local
                 callbacks:
-                  - callbacks.opencode_session.opencode_session_handler
                   - callbacks.opencode_models.opencode_models_handler
                   - callbacks.compact_search.compact_search_handler
-                  - callbacks.mistral_user_agent.mistral_user_agent_handler
-                model_group_settings:
-                  forward_client_headers_to_llm_api:
-                    - opencode-go/*
               # ── MCP gateway: web search ──────────────────────
               mcp_servers:
                 litellm_search:

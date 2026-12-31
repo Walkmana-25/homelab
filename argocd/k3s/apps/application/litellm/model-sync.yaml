@@ -143,51 +143,6 @@ data:
             "probe": True,
             "sync_version": 1,
         },
-        {
-            # OpenCode Go. Multi-protocol gateway, probed per model. The gateway
-            # requires an x-opencode-session header; the proxy supplies it per
-            # routing decision, preferring the client's own value (see
-            # callbacks.yaml and model_group_settings in application.yaml), so no
-            # static extra_headers are set here - extra_headers would outrank the
-            # header the hook sets and shadow the client value. sync_version
-            # forces a recreate whenever the deployment shape changes (v3:
-            # Responses models carry the "responses/" prefix so chat requests
-            # bridge to /responses).
-            #
-            # The probed protocol also decides web search: a client's hosted
-            # Responses web_search tool reaches the upstream only for the
-            # models that probe as "responses" here; chat-only models are
-            # bridged, which downgrades the tool to the ignored chat
-            # web_search_options param. See the web search note in
-            # application.yaml before changing this.
-            "prefix": "opencode-go",
-            "api_base": "https://opencode.ai/inference/go/v1",
-            "models_url": "https://opencode.ai/inference/go/v1/models",
-            "key_env": "OPENCODE_API_KEY",
-            "mode": "auto",
-            "catalog_provider": "opencode-go",
-            # Models whose vendor has a built-in cost-map entry of its own
-            # ("zai/glm-5.3-flash", "zai/glm-5.1", ...). The vendor segment is
-            # carried in the LiteLLM model string ("openai/zai/glm-5.3-flash")
-            # so the string names the vendor and corresponds to that cost-map
-            # entry instead of an id the map does not know. LiteLLM does not
-            # resolve the nested key natively, so callbacks.yaml registers the
-            # alias and strips the vendor again before the upstream call (the
-            # gateway only accepts the bare model id). Only ids with a built-in
-            # vendor entry are listed - glm-5.2 has none. Keep this list in sync
-            # with the cost map of the pinned LiteLLM image.
-            "model_vendors": {
-                "glm-5.1": "zai",
-                "glm-5.3": "zai",
-                "glm-5.3-flash": "zai",
-            },
-            "session_header": "x-opencode-session",
-            "anthropic_api_base": "https://opencode.ai/inference/go",
-            # Cloudflare in front of the gateway rejects the stock Python urllib
-            # user agent, so identify as a coding agent.
-            "user_agent": "litellm-model-sync/1.0",
-            "sync_version": 3,
-        },
     ]
 
     # models.dev publishes per-model pricing and context limits for the providers
@@ -777,34 +732,6 @@ data:
   # models.dev nor the pinned LiteLLM cost map carries the id yet.
   limits.json: |
     {
-      "opencode-go/glm-5.1": {
-        "context": 200000,
-        "output": 131072
-      },
-      "opencode-go/grok-4.6": {
-        "context": 500000,
-        "output": 500000
-      },
-      "opencode-go/kimi-k2.6": {
-        "context": 262144,
-        "output": 65536
-      },
-      "opencode-go/minimax-m2.5": {
-        "context": 204800,
-        "output": 131072
-      },
-      "opencode-go/omen-alpha": {
-        "context": 200000,
-        "output": 65536
-      },
-      "opencode-go/qwen3.6-plus": {
-        "context": 262144,
-        "output": 65536
-      },
-      "opencode-go/qwen3.7-max": {
-        "context": 1000000,
-        "output": 131072
-      },
       "zai/glm-5.4": {
         "context": 1000000,
         "output": 131072
@@ -858,11 +785,6 @@ spec:
                     secretKeyRef:
                       name: litellm-env
                       key: INIAD_API_KEY
-                - name: OPENCODE_API_KEY
-                  valueFrom:
-                    secretKeyRef:
-                      name: litellm-env
-                      key: OPENCODE_API_KEY
               volumeMounts:
                 - name: scripts
                   mountPath: /scripts
