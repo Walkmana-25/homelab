@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: firecrawl-mcp
-          image: ghcr.io/firecrawl/firecrawl-mcp-server:latest@sha256:12b87e47c3e0fa7109f8d2d638325e9b3850d69f36df6d92418b0cec734d8caf
+          image: ghcr.io/firecrawl/firecrawl-mcp-server:latest@sha256:141cbab64daec3dd0c1f3cb3242b3ddd97875759d0278cbe47dbd473611682de
           imagePullPolicy: IfNotPresent
           env:
             - name: FIRECRAWL_API_URL
