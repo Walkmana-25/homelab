@@ -18,7 +18,7 @@ spec:
       terminationGracePeriodSeconds: 60
       containers:
         - name: worker
-          image: ghcr.io/firecrawl/firecrawl:latest@sha256:e133cb06ea77bcd36f1457e5e88f26599e5e7df243ec15e8086d509d41951e46
+          image: ghcr.io/firecrawl/firecrawl:latest@sha256:7230a10f67b89ddd6455c2495b152c82eb77d19d9133a315379f77996a2018b6
           imagePullPolicy: IfNotPresent
           command: ["node"]
           args: ["--max-old-space-size=3072", "dist/src/services/queue-worker.js"]
